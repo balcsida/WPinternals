@@ -935,7 +935,13 @@ namespace WPinternals.Models.UEFIApps.Flash
 
             Buffer.BlockCopy(Data, 0, Request, 0x40, Data.Length);
 
-            ExecuteRawMethod(Request);
+            // A transfer that failed or timed out must stop the flash.
+            // Carrying on would leave a hole in the partition and still report success.
+            byte[] Response = ExecuteRawMethod(Request);
+            if (Response == null)
+            {
+                throw new BadConnectionException();
+            }
         }
 
         public void Shutdown()
