@@ -18,6 +18,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -778,14 +779,7 @@ namespace WPinternals
                         {
                             ModeSwitchProgressWrapper(ProgressText, null);
 
-                            string TempFolder = $@"{Environment.GetEnvironmentVariable("TEMP")}\WPInternals";
-
-                            if (PhoneInfoAppInfo.Type == "RM-1152")
-                            {
-                                PhoneInfoAppInfo.Type = "RM-1151";
-                            }
-
-                            UIContext?.Post(d => SetWorkingStatus($"Downloading {PhoneInfoAppInfo.Type} Test Mode package...", MaxProgressValue: 100), null);
+                            BootMMOSFromLocalPackage(PhoneInfoAppInfo.Type, Info.Firmware);
                         }
                         catch (Exception Ex)
                         {
@@ -878,14 +872,7 @@ namespace WPinternals
                         {
                             ModeSwitchProgressWrapper(ProgressText, null);
 
-                            string TempFolder = $@"{Environment.GetEnvironmentVariable("TEMP")}\WPInternals";
-
-                            if (PhoneInfoAppInfo.Type == "RM-1152")
-                            {
-                                PhoneInfoAppInfo.Type = "RM-1151";
-                            }
-
-                            UIContext?.Post(d => SetWorkingStatus($"Downloading {PhoneInfoAppInfo.Type} Test Mode package...", MaxProgressValue: 100), null);
+                            BootMMOSFromLocalPackage(PhoneInfoAppInfo.Type, Info.Firmware);
                         }
                         catch (Exception Ex)
                         {
@@ -907,6 +894,47 @@ namespace WPinternals
                 }
 
                 UIContext?.Post(d => Finish(), null);
+            });
+        }
+
+        // This phone does not carry its test mode image, it has to be sent over USB.
+        // The image used to be downloaded here. That service is gone, so take a Secure WIM the user already has.
+        private void BootMMOSFromLocalPackage(string Type, string Firmware)
+        {
+            string MMOSPath = App.Config.SecWimRepository.Find(e => e.FirmwareVersion == Firmware && e.Exists())?.Path;
+
+            if (MMOSPath == null)
+            {
+                OpenFileDialog dlg = new()
+                {
+                    Title = $"Select the Test Mode package for {Type} with firmware {Firmware}",
+                    DefaultExt = ".secwim",
+                    Filter = "Secure WIM images (.secwim)|*.secwim|All files (*.*)|*.*"
+                };
+
+                if (dlg.ShowDialog() != true)
+                {
+                    ModeSwitchErrorWrapper("Label mode needs a Test Mode package (Secure WIM) for this phone");
+                    return;
+                }
+
+                MMOSPath = dlg.FileName;
+                App.Config.AddSecWimToRepository(MMOSPath, Firmware);
+            }
+
+            LogFile.Log("Test Mode package: " + MMOSPath, LogType.FileAndConsole);
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    BootMMOS(MMOSPath);
+                }
+                catch (Exception Ex)
+                {
+                    LogFile.LogException(Ex);
+                    ModeSwitchErrorWrapper(Ex.Message);
+                }
             });
         }
 
