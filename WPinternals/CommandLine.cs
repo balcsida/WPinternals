@@ -610,6 +610,14 @@ namespace WPinternals
 
                         App.Config.AddEmergencyToRepository(args[2], args[3], args[4]);
                         break;
+                    case "importemergency":
+                        if (args.Length < 3)
+                        {
+                            throw new ArgumentException("Wrong number of arguments. Usage: WPinternals.exe -ImportEmergency <Path to folder with emergency files>");
+                        }
+
+                        LogFile.Log(EmergencyFileImporter.Describe(EmergencyFileImporter.ImportFolder(args[2])), LogType.FileAndConsole);
+                        break;
                     case "removeemergency":
                         if (args.Length < 3)
                         {
@@ -1298,6 +1306,7 @@ namespace WPinternals
                         LogFile.Log("WPinternals -ShowPhoneInfo", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -AddFFU <FFU file>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -AddEmergency <Product type> <EDE file> <EDP file>", LogType.ConsoleOnly);
+                        LogFile.Log("WPinternals -ImportEmergency <Folder with emergency files>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -RemoveFFU <FFU file>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -RemoveEmergency <EDE file>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -ListRepository", LogType.ConsoleOnly);

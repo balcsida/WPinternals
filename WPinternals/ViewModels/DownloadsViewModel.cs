@@ -21,6 +21,8 @@
 using Microsoft.Win32;
 using System;
 using System.IO;
+using System.Threading.Tasks;
+using WPinternals.Config;
 using WPinternals.HelperClasses;
 using WPinternals.Models.Lumia.NCSd;
 using WPinternals.Models.UEFIApps.Flash;
@@ -124,6 +126,55 @@ namespace WPinternals
                     LastSecWIMStatusText = null;
                 }
             });
+
+            ImportEmergencyCommand = new DelegateCommand(() =>
+            {
+                FolderSelectDialog dlg = new()
+                {
+                    Title = "Select the folder with emergency files"
+                };
+
+                if (!dlg.ShowDialog())
+                {
+                    LastEmergencyStatusText = null;
+                    return;
+                }
+
+                string FolderPath = dlg.FileName;
+                LastEmergencyStatusText = "Importing emergency files...";
+
+                // Every programmer is read to get its root key hash, so keep this off the UI thread.
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        LastEmergencyStatusText = EmergencyFileImporter.Describe(EmergencyFileImporter.ImportFolder(FolderPath));
+                    }
+                    catch (WPinternalsException Ex)
+                    {
+                        LastEmergencyStatusText = $"Error: {Ex.Message}. {Ex.SubMessage}";
+                    }
+                    catch (Exception Ex)
+                    {
+                        LogFile.LogException(Ex, LogType.FileAndConsole);
+                        LastEmergencyStatusText = "Error: The emergency files were not imported.";
+                    }
+                });
+            });
+        }
+
+        private string _LastEmergencyStatusText = null;
+        public string LastEmergencyStatusText
+        {
+            get
+            {
+                return _LastEmergencyStatusText;
+            }
+            set
+            {
+                _LastEmergencyStatusText = value;
+                OnPropertyChanged(nameof(LastEmergencyStatusText));
+            }
         }
 
         private string _LastFFUStatusText = null;
@@ -308,5 +359,6 @@ namespace WPinternals
         }
         public DelegateCommand AddFFUCommand { get; } = null;
         public DelegateCommand AddSecWIMCommand { get; } = null;
+        public DelegateCommand ImportEmergencyCommand { get; } = null;
     }
 }
