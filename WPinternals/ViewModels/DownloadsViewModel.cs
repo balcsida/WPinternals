@@ -20,10 +20,21 @@
 
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Data;
 using WPinternals.Config;
 using WPinternals.HelperClasses;
+using WPinternals.Models.Lumia.LumiaDB;
 using WPinternals.Models.Lumia.NCSd;
 using WPinternals.Models.UEFIApps.Flash;
 using WPinternals.Models.UEFIApps.PhoneInfo;
@@ -33,6 +44,7 @@ namespace WPinternals
     internal class DownloadsViewModel : ContextViewModel
     {
         private readonly PhoneNotifierViewModel Notifier;
+        private bool IsSearching = false;
 
         internal DownloadsViewModel(PhoneNotifierViewModel Notifier)
         {
@@ -40,6 +52,11 @@ namespace WPinternals
             IsFlashModeOperation = false;
             this.Notifier = Notifier;
             Notifier.NewDeviceArrived += Notifier_NewDeviceArrived;
+
+            RegistryKey Key = Registry.CurrentUser.OpenSubKey(@"Software\WPInternals", true) ?? Registry.CurrentUser.CreateSubKey(@"Software\WPInternals");
+
+            DownloadFolder = (string)Key.GetValue("DownloadFolder", @"C:\ProgramData\WPinternals\Repository");
+            Key.Close();
 
             AddFFUCommand = new DelegateCommand(() =>
             {
@@ -177,6 +194,20 @@ namespace WPinternals
             }
         }
 
+        private string _SearchStatusText = null;
+        public string SearchStatusText
+        {
+            get
+            {
+                return _SearchStatusText;
+            }
+            set
+            {
+                _SearchStatusText = value;
+                OnPropertyChanged(nameof(SearchStatusText));
+            }
+        }
+
         private string _LastFFUStatusText = null;
         public string LastFFUStatusText
         {
@@ -205,9 +236,403 @@ namespace WPinternals
             }
         }
 
+        internal static void TimerCallback(object State)
+        {
+            foreach (DownloadEntry Entry in App.DownloadManager.DownloadList)
+            {
+                if (Entry.SpeedIndex >= 0)
+                {
+                    int ArrayIndex = (int)(Entry.SpeedIndex % 10);
+                    Entry.Speeds[ArrayIndex] = Entry.BytesReceived - Entry.LastBytesReceived;
+                    int Count = (int)((Entry.SpeedIndex + 1) > 10 ? 10 : (Entry.SpeedIndex + 1));
+                    long Sum = 0;
+                    for (int i = 0; i < Count; i++)
+                    {
+                        Sum += Entry.Speeds[i];
+                    }
+
+                    Entry.Speed = Sum / Count;
+                    Entry.TimeLeft = Entry.Speed < 1000 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds((Entry.Size - Entry.BytesReceived) / Entry.Speed);
+                }
+                Entry.LastBytesReceived = Entry.BytesReceived;
+                Entry.SpeedIndex++;
+            }
+        }
+
         private void Notifier_NewDeviceArrived(ArrivalEventArgs Args)
         {
             EvaluateViewState();
+        }
+
+        internal static long GetFileLengthFromURL(string URL)
+        {
+            long Length = 0;
+
+            WebRequest webReq = WebRequest.Create(URL);
+
+            if (webReq is HttpWebRequest req)
+            {
+                req.Method = "HEAD";
+                req.ServicePoint.ConnectionLimit = 10;
+                using (WebResponse resp = req.GetResponse())
+                {
+                    long.TryParse(resp.Headers.Get("Content-Length"), out Length);
+                }
+                return Length;
+            }
+            else if (webReq is FileWebRequest filereq)
+            {
+                webReq.Method = "HEAD";
+                using (WebResponse resp = webReq.GetResponse())
+                {
+                    long.TryParse(resp.Headers.Get("Content-Length"), out Length);
+                }
+                return Length;
+            }
+
+            return 0;
+        }
+
+        internal static string GetFileNameFromURL(string URL)
+        {
+            string FileName = Path.GetFileName(URL);
+            int End = FileName.IndexOf('?');
+            if (End >= 0)
+            {
+                FileName = FileName.Substring(0, End);
+            }
+
+            return FileName;
+        }
+
+        private enum FoundKind
+        {
+            Ffu,
+            Emergency,
+            Sbl3
+        }
+
+        private sealed class FoundFile
+        {
+            internal FoundKind Kind;
+            internal string Name;
+            internal string URL;
+        }
+
+        // A size lookup is a request per file, so it is only done for a short list of results.
+        private const int MaxSizeLookups = 10;
+
+        // Looks the phone up in the LumiaDB catalog. Call this on a worker thread: the first call downloads the catalog.
+        private List<FoundFile> FindFiles(out string Status)
+        {
+            Status = null;
+            List<FoundFile> Found = [];
+
+            ProductType = LumiaDbModel.NormalizeProductType(ProductType);
+            if (ProductType == null)
+            {
+                Status = "Fill in the product type of the phone, for example RM-1085.";
+                return Found;
+            }
+
+            LumiaDbDevice Device = LumiaDbModel.FindDevice(LumiaDbModel.GetCatalog(), ProductType);
+            if (Device == null)
+            {
+                Status = "LumiaDB has no files for " + ProductType + ".";
+                return Found;
+            }
+
+            foreach (LumiaDbFirmware Firmware in LumiaDbModel.FindFirmwares(Device, ProductCode))
+            {
+                // The OS text reads like "Windows Phone 8.1 Update 2 - 8.10.15148". The version at the end is enough here.
+                string OS = Firmware.OS == null ? null : Firmware.OS[(Firmware.OS.LastIndexOf(" - ") + 1)..].TrimStart('-', ' ');
+                Found.Add(new FoundFile { Kind = FoundKind.Ffu, Name = Firmware.FfuFileName + (OS == null ? "" : "  (" + OS + ")"), URL = LumiaDbModel.GetFfuUrl(Device, Firmware) });
+            }
+
+            if (Found.Count == 0 && !string.IsNullOrWhiteSpace(ProductCode))
+            {
+                Status = "LumiaDB has no FFU for product code " + ProductCode.Trim() + ". Clear the product code to see every FFU for " + ProductType + ".";
+            }
+
+            string EmergencyUrl = LumiaDbModel.GetEmergencyUrl(Device);
+            if (EmergencyUrl != null)
+            {
+                Found.Add(new FoundFile { Kind = FoundKind.Emergency, Name = ProductType + " emergency-files", URL = EmergencyUrl });
+            }
+
+            string Sbl3Url = LumiaDbModel.GetSbl3Url(Device);
+            if (Sbl3Url != null)
+            {
+                Found.Add(new FoundFile { Kind = FoundKind.Sbl3, Name = "Engineering SBL3 (" + GetFileNameFromURL(Sbl3Url) + ")", URL = Sbl3Url });
+            }
+
+            return Found;
+        }
+
+        private Action<string[], object> CallbackFor(FoundKind Kind)
+        {
+            return Kind switch
+            {
+                FoundKind.Ffu => FFUDownloaded,
+                FoundKind.Emergency => EmergencyDownloaded,
+                _ => Sbl3Downloaded
+            };
+        }
+
+        private void Search()
+        {
+            if (IsSearching)
+            {
+                return;
+            }
+
+            IsSearching = true;
+
+            SynchronizationContext UIContext = SynchronizationContext.Current;
+            SearchResultList.Clear();
+            SearchStatusText = "Searching LumiaDB...";
+
+            new Thread(() =>
+            {
+                List<FoundFile> Found = [];
+                string Status;
+
+                try
+                {
+                    Found = FindFiles(out Status);
+                }
+                catch (Exception ex)
+                {
+                    LogFile.LogException(ex, LogType.FileOnly);
+                    Status = "LumiaDB could not be reached: " + ex.Message;
+                }
+
+                UIContext.Post(s =>
+                {
+                    foreach (FoundFile File in Found)
+                    {
+                        SearchResultList.Add(new SearchResult(File.Name, File.URL, ProductType, CallbackFor(File.Kind), ProductType, Found.Count <= MaxSizeLookups));
+                    }
+
+                    SearchStatusText = Status;
+                    IsSearching = false;
+                }, null);
+            }).Start();
+        }
+
+        internal void Download(string URL, string Category, Action<string[], object> Callback, object State = null)
+        {
+            string Folder = Category == null ? DownloadFolder : Path.Combine(DownloadFolder, Category);
+            DownloadList.Add(new DownloadEntry(URL, Folder, null, Callback, State));
+        }
+
+        internal void Download(string[] URLs, string Category, Action<string[], object> Callback, object State = null)
+        {
+            string Folder = Category == null ? DownloadFolder : Path.Combine(DownloadFolder, Category);
+            foreach (string URL in URLs)
+            {
+                DownloadList.Add(new DownloadEntry(URL, Folder, URLs, Callback, State));
+            }
+        }
+
+        // The newest FFU for the product code, plus the emergency files. Not every FFU of the product type.
+        private void DownloadAll()
+        {
+            SynchronizationContext UIContext = SynchronizationContext.Current;
+            SearchStatusText = "Searching LumiaDB...";
+
+            new Thread(() =>
+            {
+                List<FoundFile> Wanted = [];
+                string Status;
+
+                try
+                {
+                    List<FoundFile> Found = FindFiles(out Status);
+                    bool HasProductCode = !string.IsNullOrWhiteSpace(ProductCode);
+
+                    Wanted.AddRange(Found.Where(f => f.Kind == FoundKind.Emergency));
+                    if (HasProductCode)
+                    {
+                        Wanted.AddRange(Found.Where(f => f.Kind == FoundKind.Ffu).Take(1));
+                    }
+                    else if (Found.Any(f => f.Kind == FoundKind.Ffu))
+                    {
+                        Status = "Only the emergency files are downloaded. Fill in the product code to have the FFU picked as well, or use Search and choose one.";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogFile.LogException(ex, LogType.FileOnly);
+                    Status = "LumiaDB could not be reached: " + ex.Message;
+                }
+
+                UIContext.Post(s =>
+                {
+                    foreach (FoundFile File in Wanted)
+                    {
+                        Download(File.URL, ProductType, CallbackFor(File.Kind), ProductType);
+                    }
+
+                    SearchStatusText = Status;
+                }, null);
+            }).Start();
+        }
+
+        private void DownloadSelected()
+        {
+            foreach (SearchResult Result in SearchResultList.Where(r => r.IsSelected))
+            {
+                App.DownloadManager.Download(Result.URLs, Result.Category, Result.Callback, Result.State);
+            }
+        }
+
+        private void FFUDownloaded(string[] Files, object State)
+        {
+            // AddFfuToRepository logs a file it cannot read instead of throwing, so look whether it got in.
+            App.Config.AddFfuToRepository(Files[0]);
+
+            bool Added = App.Config.FFURepository.Any(e => string.Equals(e.Path, Files[0], StringComparison.CurrentCultureIgnoreCase));
+            SearchStatusText = Added
+                ? "\"" + Path.GetFileName(Files[0]) + "\" was added to the repository."
+                : "Error: \"" + Path.GetFileName(Files[0]) + "\" was downloaded, but could not be added to the repository.";
+        }
+
+        // LumiaDB packs the emergency files of a product type in one zip. It lands in the folder named after the product type.
+        private void EmergencyDownloaded(string[] Files, object State)
+        {
+            try
+            {
+                string Folder = Path.GetDirectoryName(Files[0]);
+                ZipFile.ExtractToDirectory(Files[0], Folder, true);
+                SearchStatusText = EmergencyFileImporter.Describe(EmergencyFileImporter.ImportFolder(Folder));
+            }
+            catch (Exception ex)
+            {
+                LogFile.LogException(ex, LogType.FileAndConsole);
+                SearchStatusText = "Error: The emergency files were downloaded, but could not be unpacked.";
+            }
+        }
+
+        // There is no repository for these. The unlock screen asks for the file.
+        private void Sbl3Downloaded(string[] Files, object State)
+        {
+            LogFile.Log("Engineering SBL3 saved: " + Files[0], LogType.FileAndConsole);
+            SearchStatusText = "Engineering SBL3 saved to " + Files[0];
+        }
+
+        public ObservableCollection<DownloadEntry> DownloadList { get; } = [];
+        public ObservableCollection<SearchResult> SearchResultList { get; } = [];
+
+        private DelegateCommand _DownloadSelectedCommand = null;
+        public DelegateCommand DownloadSelectedCommand
+        {
+            get
+            {
+                return _DownloadSelectedCommand ??= new DelegateCommand(() => DownloadSelected());
+            }
+        }
+
+        private DelegateCommand _SearchCommand = null;
+        public DelegateCommand SearchCommand
+        {
+            get
+            {
+                return _SearchCommand ??= new DelegateCommand(() => Search());
+            }
+        }
+
+        private DelegateCommand _DownloadAllCommand = null;
+        public DelegateCommand DownloadAllCommand
+        {
+            get
+            {
+                return _DownloadAllCommand ??= new DelegateCommand(() => DownloadAll());
+            }
+        }
+
+        private string _DownloadFolder = null;
+        public string DownloadFolder
+        {
+            get
+            {
+                return _DownloadFolder;
+            }
+            set
+            {
+                if (_DownloadFolder != value)
+                {
+                    _DownloadFolder = value;
+
+                    try
+                    {
+                        Directory.CreateDirectory(_DownloadFolder);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogFile.LogException(ex, LogType.FileOnly);
+                    }
+                    if (!Directory.Exists(_DownloadFolder))
+                    {
+                        _DownloadFolder = @"C:\ProgramData\WPinternals\Repository";
+                        Directory.CreateDirectory(_DownloadFolder);
+                    }
+
+                    RegistryKey Key = Registry.CurrentUser.OpenSubKey(@"Software\WPInternals", true);
+
+                    if (_DownloadFolder == null)
+                    {
+                        if (Key.GetValue("DownloadFolder") != null)
+                        {
+                            Key.DeleteValue("DownloadFolder");
+                        }
+                    }
+                    else
+                    {
+                        Key.SetValue("DownloadFolder", _DownloadFolder);
+                    }
+
+                    Key.Close();
+
+                    OnPropertyChanged(nameof(DownloadFolder));
+                }
+            }
+        }
+
+        private string _ProductCode = null;
+        public string ProductCode
+        {
+            get
+            {
+                return _ProductCode;
+            }
+            set
+            {
+                if (_ProductCode != value)
+                {
+                    _ProductCode = value;
+
+                    OnPropertyChanged(nameof(ProductCode));
+                }
+            }
+        }
+
+        private string _ProductType = null;
+        public string ProductType
+        {
+            get
+            {
+                return _ProductType;
+            }
+            set
+            {
+                if (_ProductType != value)
+                {
+                    _ProductType = value;
+
+                    OnPropertyChanged(nameof(ProductType));
+                }
+            }
         }
 
         private string _FirmwareVersion = null;
@@ -271,6 +696,8 @@ namespace WPinternals
 
                     LumiaPhoneInfoAppModel LumiaPhoneInfoModel = (LumiaPhoneInfoAppModel)Notifier.CurrentModel;
                     LumiaPhoneInfoAppPhoneInfo Info = LumiaPhoneInfoModel.ReadPhoneInfo();
+                    ProductType = Info.Type;
+                    ProductCode = Info.ProductCode;
 
                     ModernFlashApp = Info.PhoneInfoAppVersionMajor >= 2;
                     if (ModernFlashApp)
@@ -303,6 +730,8 @@ namespace WPinternals
             {
                 LumiaPhoneInfoAppModel LumiaPhoneInfoModel = (LumiaPhoneInfoAppModel)Notifier.CurrentModel;
                 LumiaPhoneInfoAppPhoneInfo Info = LumiaPhoneInfoModel.ReadPhoneInfo();
+                ProductType = Info.Type;
+                ProductCode = Info.ProductCode;
 
                 IsSwitchingInterface = true;
 
@@ -354,11 +783,565 @@ namespace WPinternals
             else if (Notifier.CurrentInterface == PhoneInterfaces.Lumia_Normal)
             {
                 NokiaCareSuiteModel LumiaNormalModel = (NokiaCareSuiteModel)Notifier.CurrentModel;
+                string TempProductType = LumiaNormalModel.ExecuteJsonMethodAsString("ReadManufacturerModelName", "ManufacturerModelName"); // RM-821_eu_denmark_251
+                if (TempProductType.Contains('_'))
+                {
+                    TempProductType = TempProductType.Substring(0, TempProductType.IndexOf('_'));
+                }
+
+                ProductType = TempProductType;
+                ProductCode = LumiaNormalModel.ExecuteJsonMethodAsString("ReadProductCode", "ProductCode"); // 059Q9D7
+
                 FirmwareVersion = LumiaNormalModel.ExecuteJsonMethodAsString("ReadSwVersion", "SwVersion");
             }
         }
         public DelegateCommand AddFFUCommand { get; } = null;
         public DelegateCommand AddSecWIMCommand { get; } = null;
         public DelegateCommand ImportEmergencyCommand { get; } = null;
+    }
+
+    internal enum DownloadStatus
+    {
+        Downloading,
+        Ready,
+        Failed
+    };
+
+    internal class DownloadEntry : INotifyPropertyChanged, IProgress<GeneralDownloadProgress>
+    {
+        private readonly SynchronizationContext UIContext;
+        public event PropertyChangedEventHandler PropertyChanged = delegate { };
+        internal Action<string[], object> Callback;
+        internal object State;
+        internal string URL;
+        internal string[] URLCollection;
+        internal string Folder;
+        //internal HttpClient Client;
+        internal HttpDownloader Client;
+        internal long SpeedIndex = -1;
+        internal long[] Speeds = new long[10];
+        internal long LastBytesReceived;
+        internal long BytesReceived;
+
+        internal DownloadEntry(string URL, string Folder, string[] URLCollection, Action<string[], object> Callback, object State)
+        {
+            UIContext = SynchronizationContext.Current;
+            this.URL = URL;
+            this.Callback = Callback;
+            this.State = State;
+            this.URLCollection = URLCollection;
+            this.Folder = Folder;
+            Directory.CreateDirectory(Folder);
+            Name = DownloadsViewModel.GetFileNameFromURL(URL);
+            Uri Uri = new(URL);
+            Status = DownloadStatus.Downloading;
+            new Thread(() =>
+            {
+                Size = DownloadsViewModel.GetFileLengthFromURL(URL);
+
+                //Client = new HttpClient();
+
+                //_ = Client.DownloadFileAsync(Uri, Path.Combine(Folder, DownloadsViewModel.GetFileNameFromURL(Uri.LocalPath)), Client_DownloadProgressChanged, Client_DownloadFileCompleted);
+
+                Client = new(Folder, 4, false);
+
+                _ = Client.DownloadAsync([new FileDownloadInformation(URL, DownloadsViewModel.GetFileNameFromURL(Uri.LocalPath), Size, null, null)], this);
+            }).Start();
+        }
+
+        public void Report(GeneralDownloadProgress e)
+        {
+            foreach (FileDownloadStatus status in e.DownloadedStatus)
+            {
+                if (status == null)
+                {
+                    continue;
+                }
+
+                if (status.FileStatus == FileStatus.Failed || status.FileStatus == FileStatus.Failed)
+                {
+                    Client_DownloadFileCompleted(true);
+                }
+
+                if (status.FileStatus == FileStatus.Completed)
+                {
+                    Client_DownloadFileCompleted(false);
+                }
+
+                if (status.FileStatus == FileStatus.Downloading)
+                {
+                    Client_DownloadProgressChanged(new HttpClientDownloadProgress(status.DownloadedBytes, status.File.FileSize));
+                }
+            }
+        }
+
+        private void Client_DownloadFileCompleted(bool Error)
+        {
+            void Finish()
+            {
+                Status = Error ? DownloadStatus.Failed : DownloadStatus.Ready;
+                App.DownloadManager.DownloadList.Remove(this);
+                if (Status == DownloadStatus.Ready)
+                {
+                    if (URLCollection?.Any(c => App.DownloadManager.DownloadList.Any(d => d.URL == c)) != true) // if there are no files left to download from this collection, then call the callback-function.
+                    {
+                        Client.Dispose();
+                        Client = null;
+
+                        string[] Files;
+                        if (URLCollection == null)
+                        {
+                            Files = new string[1];
+                            Files[0] = Path.Combine(Folder, DownloadsViewModel.GetFileNameFromURL(URL));
+                        }
+                        else
+                        {
+                            Files = new string[URLCollection.Length];
+                            for (int i = 0; i < URLCollection.Length; i++)
+                            {
+                                Files[i] = Path.Combine(Folder, DownloadsViewModel.GetFileNameFromURL(URLCollection[i]));
+                            }
+                        }
+
+                        Callback(Files, State);
+                    }
+                }
+            }
+
+            if (UIContext == null)
+            {
+                Finish();
+            }
+            else
+            {
+                UIContext?.Post(d => Finish(), null);
+            }
+        }
+
+        private void Client_DownloadProgressChanged(HttpClientDownloadProgress e)
+        {
+            BytesReceived = e.BytesReceived;
+            Progress = e.ProgressPercentage;
+        }
+
+        protected void OnPropertyChanged(string propertyName)
+        {
+            if (this.PropertyChanged != null)
+            {
+                if (SynchronizationContext.Current == UIContext)
+                {
+                    PropertyChanged(this, new PropertyChangedEventArgs(propertyName));
+                }
+                else
+                {
+                    UIContext.Post((s) => PropertyChanged(this, new PropertyChangedEventArgs(propertyName)), null);
+                }
+            }
+        }
+
+        private DownloadStatus _Status;
+        public DownloadStatus Status
+        {
+            get
+            {
+                return _Status;
+            }
+            set
+            {
+                if (_Status != value)
+                {
+                    _Status = value;
+                    OnPropertyChanged(nameof(Status));
+                }
+            }
+        }
+
+        private string _Name;
+        public string Name
+        {
+            get
+            {
+                return _Name;
+            }
+            set
+            {
+                if (_Name != value)
+                {
+                    _Name = value;
+                    OnPropertyChanged(nameof(Name));
+                }
+            }
+        }
+
+        private long _Size;
+        public long Size
+        {
+            get
+            {
+                return _Size;
+            }
+            set
+            {
+                if (_Size != value)
+                {
+                    _Size = value;
+                    OnPropertyChanged(nameof(Size));
+                }
+            }
+        }
+
+        private TimeSpan _TimeLeft;
+        public TimeSpan TimeLeft
+        {
+            get
+            {
+                return _TimeLeft;
+            }
+            set
+            {
+                if (_TimeLeft != value)
+                {
+                    _TimeLeft = value;
+                    OnPropertyChanged(nameof(TimeLeft));
+                }
+            }
+        }
+
+        private double _Speed;
+        public double Speed
+        {
+            get
+            {
+                return _Speed;
+            }
+            set
+            {
+                if (_Speed != value)
+                {
+                    _Speed = value;
+                    OnPropertyChanged(nameof(Speed));
+                }
+            }
+        }
+
+        private int _Progress;
+        public int Progress
+        {
+            get
+            {
+                return _Progress;
+            }
+            set
+            {
+                if (_Progress != value)
+                {
+                    _Progress = value;
+                    OnPropertyChanged(nameof(Progress));
+                }
+            }
+        }
+    }
+
+    internal class SearchResult : INotifyPropertyChanged
+    {
+        private readonly SynchronizationContext UIContext;
+        public event PropertyChangedEventHandler PropertyChanged;
+        internal string[] URLs;
+        internal Action<string[], object> Callback;
+        internal object State;
+        internal string Category;
+
+        internal SearchResult(string URL, string Category, Action<string[], object> Callback, object State)
+        {
+            UIContext = SynchronizationContext.Current;
+            URLs = new string[1];
+            URLs[0] = URL;
+            Name = DownloadsViewModel.GetFileNameFromURL(URL);
+            this.Callback = Callback;
+            this.State = State;
+            this.Category = Category;
+            GetSize();
+        }
+
+        internal SearchResult(string Name, string[] URLs, string Category, Action<string[], object> Callback, object State)
+        {
+            UIContext = SynchronizationContext.Current;
+            this.URLs = URLs;
+            this.Name = Name;
+            this.Callback = Callback;
+            this.State = State;
+            this.Category = Category;
+            GetSize();
+        }
+
+        internal SearchResult(string Name, string URL, string Category, Action<string[], object> Callback, object State, bool FetchSize = true)
+        {
+            UIContext = SynchronizationContext.Current;
+            URLs = new string[1];
+            URLs[0] = URL;
+            this.Name = Name;
+            this.Callback = Callback;
+            this.State = State;
+            this.Category = Category;
+
+            if (FetchSize)
+            {
+                GetSize();
+            }
+        }
+
+        private void GetSize()
+        {
+            new Thread(() =>
+            {
+                long CalcSize = 0;
+                foreach (string URL in URLs)
+                {
+                    CalcSize += DownloadsViewModel.GetFileLengthFromURL(URL);
+                }
+                Size = CalcSize;
+            }).Start();
+        }
+
+        protected void OnPropertyChanged(string propertyName)
+        {
+            if (this.PropertyChanged != null)
+            {
+                if (SynchronizationContext.Current == UIContext)
+                {
+                    PropertyChanged(this, new PropertyChangedEventArgs(propertyName));
+                }
+                else
+                {
+                    UIContext.Post((s) => PropertyChanged(this, new PropertyChangedEventArgs(propertyName)), null);
+                }
+            }
+        }
+
+        private string _Name;
+        public string Name
+        {
+            get
+            {
+                return _Name;
+            }
+            set
+            {
+                if (_Name != value)
+                {
+                    _Name = value;
+                    OnPropertyChanged(nameof(Name));
+                }
+            }
+        }
+
+        private long _Size;
+        public long Size
+        {
+            get
+            {
+                return _Size;
+            }
+            set
+            {
+                if (_Size != value)
+                {
+                    _Size = value;
+                    OnPropertyChanged(nameof(Size));
+                }
+            }
+        }
+
+        private bool _IsSelected;
+        public bool IsSelected
+        {
+            get
+            {
+                return _IsSelected;
+            }
+            set
+            {
+                if (_IsSelected != value)
+                {
+                    _IsSelected = value;
+                    OnPropertyChanged(nameof(IsSelected));
+                }
+            }
+        }
+    }
+
+    public class HttpClientDownloadProgress
+    {
+        //
+        // Summary:
+        //     Gets the asynchronous task progress percentage.
+        //
+        // Returns:
+        //     A percentage value indicating the asynchronous task progress.
+        public int ProgressPercentage { get; }
+
+        //
+        // Summary:
+        //     Gets the number of bytes received.
+        //
+        // Returns:
+        //     An System.Int64 value that indicates the number of bytes received.
+        public long BytesReceived { get; }
+
+        //
+        // Summary:
+        //     Gets the total number of bytes in a System.Net.WebClient data download operation.
+        //
+        // Returns:
+        //     An System.Int64 value that indicates the number of bytes that will be received.
+        public long TotalBytesToReceive { get; }
+
+        internal HttpClientDownloadProgress(long BytesReceived, long TotalBytesToReceive)
+        {
+            this.TotalBytesToReceive = TotalBytesToReceive;
+            this.BytesReceived = BytesReceived;
+            ProgressPercentage = (int)Math.Round((float)BytesReceived / TotalBytesToReceive * 100f);
+        }
+    }
+
+    public static class HttpClientProgressExtensions
+    {
+        public static async Task DownloadFileAsync(this HttpClient client, Uri address, string fileName, Action<HttpClientDownloadProgress> progress = null, Action<bool> completed = null, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                using FileStream destination = File.Create(fileName);
+                using HttpResponseMessage response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead);
+                long? contentLength = response.Content.Headers.ContentLength;
+                using Stream download = await response.Content.ReadAsStreamAsync();
+
+                if (progress is null || !contentLength.HasValue)
+                {
+                    await download.CopyToAsync(destination);
+                    completed?.Invoke(true);
+                    return;
+                }
+
+                Progress<long> progressWrapper = new(totalBytes => progress(new HttpClientDownloadProgress(totalBytes, contentLength.Value)));
+                await download.CopyToAsync(destination, 81920, progressWrapper, cancellationToken);
+
+                completed?.Invoke(true);
+            }
+            catch (Exception ex)
+            {
+                LogFile.Log("An unexpected error happened", LogType.FileAndConsole);
+                LogFile.Log(ex.GetType().ToString(), LogType.FileAndConsole);
+                LogFile.Log(ex.Message, LogType.FileAndConsole);
+                LogFile.Log(ex.StackTrace, LogType.FileAndConsole);
+
+                completed?.Invoke(false);
+            }
+        }
+
+        private static async Task CopyToAsync(this Stream source, Stream destination, int bufferSize, IProgress<long> progress = null, CancellationToken cancellationToken = default)
+        {
+            if (bufferSize < 0)
+                throw new ArgumentOutOfRangeException(nameof(bufferSize));
+            if (source is null)
+                throw new ArgumentNullException(nameof(source));
+            if (!source.CanRead)
+                throw new InvalidOperationException($"'{nameof(source)}' is not readable.");
+            if (destination == null)
+                throw new ArgumentNullException(nameof(destination));
+            if (!destination.CanWrite)
+                throw new InvalidOperationException($"'{nameof(destination)}' is not writable.");
+
+            byte[] buffer = new byte[bufferSize];
+            long totalBytesRead = 0;
+            int bytesRead;
+            while ((bytesRead = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                totalBytesRead += bytesRead;
+                progress?.Report(totalBytesRead);
+            }
+        }
+    }
+
+    public class DownloaderNameConvertor : IValueConverter
+    {
+        public object Convert(object value, Type targetType,
+                              object parameter, CultureInfo culture)
+        {
+            return Path.GetFileNameWithoutExtension((string)value);
+        }
+
+        public object ConvertBack(object value, Type targetType,
+                                  object parameter, CultureInfo culture)
+        {
+            return Binding.DoNothing;
+        }
+    }
+
+    public class DownloaderSizeConvertor : IValueConverter
+    {
+        public object Convert(object value, Type targetType,
+                              object parameter, CultureInfo culture)
+        {
+            long? Size = value as long?;
+            if (Size is null or 0)
+            {
+                return ""; // Not looked up
+            }
+
+            if (Size < 1024)
+            {
+                return Size + " B";
+            }
+
+            if (Size < (1024 * 1024))
+            {
+                return Math.Round((double)Size / 1024, 0) + " KB";
+            }
+
+            return Math.Round((double)Size / 1024 / 1024, 0) + " MB";
+        }
+
+        public object ConvertBack(object value, Type targetType,
+                                  object parameter, CultureInfo culture)
+        {
+            return Binding.DoNothing;
+        }
+    }
+
+    public class DownloaderSpeedConvertor : IValueConverter
+    {
+        public object Convert(object value, Type targetType,
+                              object parameter, CultureInfo culture)
+        {
+            return ((int)((double)value / 1024)).ToString() + " KB/s";
+        }
+
+        public object ConvertBack(object value, Type targetType,
+                                  object parameter, CultureInfo culture)
+        {
+            return Binding.DoNothing;
+        }
+    }
+
+    public class DownloaderTimeRemainingConvertor : IValueConverter
+    {
+        public object Convert(object value, Type targetType,
+                              object parameter, CultureInfo culture)
+        {
+            TimeSpan TimeLeft = (TimeSpan)value;
+            if (TimeLeft == Timeout.InfiniteTimeSpan)
+            {
+                return "";
+            }
+
+            return TimeLeft.ToString(@"h\:mm\:ss");
+        }
+
+        public object ConvertBack(object value, Type targetType,
+                                  object parameter, CultureInfo culture)
+        {
+            return Binding.DoNothing;
+        }
     }
 }
