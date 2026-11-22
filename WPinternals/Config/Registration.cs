@@ -33,7 +33,9 @@ namespace WPinternals.Config
         internal const bool IsPrerelease = false;
 #endif
 
-        internal static readonly DateTime ExpirationDate = new(2027, 4, 1);
+        // Upstream expires its prerelease binaries so that people move on to a newer build.
+        // This branch has no release train to move on to, so a build of it does not expire.
+        internal static readonly DateTime ExpirationDate = DateTime.MaxValue;
 
         internal static void CheckExpiration()
         {
