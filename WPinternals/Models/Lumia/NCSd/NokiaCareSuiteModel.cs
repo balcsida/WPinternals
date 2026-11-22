@@ -35,7 +35,7 @@ namespace WPinternals.Models.Lumia.NCSd
 
         }
 
-        private JsonElement? ExecuteJsonMethodAsJsonToken(string JsonMethod, Dictionary<string, object> Params, string ResultElement)
+        private JsonDocument ExecuteJsonRequest(string JsonMethod, Dictionary<string, object> Params)
         {
             byte[] Buffer;
             int Length;
@@ -75,7 +75,12 @@ namespace WPinternals.Models.Lumia.NCSd
             }
 
             string ResultString = System.Text.Encoding.ASCII.GetString(Buffer, 0, Length);
-            JsonDocument ResultMessage = JsonDocument.Parse(ResultString);
+            return JsonDocument.Parse(ResultString);
+        }
+
+        private JsonElement? ExecuteJsonMethodAsJsonToken(string JsonMethod, Dictionary<string, object> Params, string ResultElement)
+        {
+            JsonDocument ResultMessage = ExecuteJsonRequest(JsonMethod, Params);
 
             try
             {
@@ -96,6 +101,66 @@ namespace WPinternals.Models.Lumia.NCSd
 
                 return null;
             }
+        }
+
+        // The whole "result" object of the reply.
+        // Null when the phone answers with an error instead, which is what it does for a method it does not know.
+        public JsonElement? ExecuteJsonMethodAsResult(string JsonMethod, Dictionary<string, object> Params = null)
+        {
+            JsonDocument ResultMessage = ExecuteJsonRequest(JsonMethod, Params);
+
+            if (ResultMessage.RootElement.TryGetProperty("result", out JsonElement ResultToken) && ResultToken.ValueKind == JsonValueKind.Object)
+            {
+                return ResultToken;
+            }
+
+            return null;
+        }
+
+        // For the read commands that answer with a single value. The name of that value differs per command, so take the only one there is.
+        public string ExecuteJsonMethodAsSingleValue(string JsonMethod, Dictionary<string, object> Params = null)
+        {
+            JsonElement? Result = ExecuteJsonMethodAsResult(JsonMethod, Params);
+            if (Result == null)
+            {
+                return null;
+            }
+
+            foreach (JsonProperty Property in Result.Value.EnumerateObject())
+            {
+                return Property.Value.ValueKind == JsonValueKind.String ? Property.Value.GetString() : Property.Value.GetRawText();
+            }
+
+            return null;
+        }
+
+        // A flag can come as true/false, as "true"/"false" or as 1/0. Anything else counts as not reported.
+        public bool? ExecuteJsonMethodAsSingleBoolean(string JsonMethod, Dictionary<string, object> Params = null)
+        {
+            string Value = ExecuteJsonMethodAsSingleValue(JsonMethod, Params)?.Trim();
+
+            if (string.Equals(Value, "true", StringComparison.OrdinalIgnoreCase) || Value == "1")
+            {
+                return true;
+            }
+
+            if (string.Equals(Value, "false", StringComparison.OrdinalIgnoreCase) || Value == "0")
+            {
+                return false;
+            }
+
+            return null;
+        }
+
+        public string[] ExecuteJsonMethodAsStringList(string JsonMethod, string ResultElement)
+        {
+            JsonElement? Result = ExecuteJsonMethodAsResult(JsonMethod);
+            if (Result == null || !Result.Value.TryGetProperty(ResultElement, out JsonElement List) || List.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            return List.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.GetRawText()).ToArray();
         }
 
         public void ExecuteJsonMethod(string JsonMethod, Dictionary<string, object> Params)

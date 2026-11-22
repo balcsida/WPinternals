@@ -64,6 +64,16 @@ DEALINGS IN THE SOFTWARE.
                     <Run Text="This interface is meant for querying and provisioning the phone. This is normally used for configuring the phone during manufacturing." />
                     <LineBreak />
                     <LineBreak />
+                    <Hyperlink NavigateUri="Restart">Restart</Hyperlink>
+                    <LineBreak />
+                    <Run Text="Restarts the phone to the normal Windows Phone OS." />
+                    <LineBreak />
+                    <LineBreak />
+                    <Hyperlink NavigateUri="PowerOff">Power off</Hyperlink>
+                    <LineBreak />
+                    <Run Text="Switches the phone off." />
+                    <LineBreak />
+                    <LineBreak />
                     <Hyperlink NavigateUri="MassStorage">Switch to Mass-Storage-mode</Hyperlink>
                     <LineBreak />
                     <Run Text="This mode allows you to access the complete file-system of the phone. " />

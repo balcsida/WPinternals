@@ -19,7 +19,11 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using WPinternals.HelperClasses;
 using WPinternals.Models.Lumia.NCSd;
 
@@ -40,6 +44,21 @@ namespace WPinternals
         {
             this.CurrentModel = CurrentModel;
             this.RequestModeSwitch = RequestModeSwitch;
+
+            SaveDeviceLogsCommand = new DelegateCommand(() =>
+            {
+                FolderSelectDialog dlg = new()
+                {
+                    Title = "Select a folder for the device logs"
+                };
+
+                if (dlg.ShowDialog())
+                {
+                    string FolderPath = dlg.FileName;
+                    DeviceLogsStatus = "Reading device logs...";
+                    Task.Run(() => SaveDeviceLogs(FolderPath));
+                }
+            });
 
             new Thread(() => StartLoadDeviceInfo()).Start();
         }
@@ -128,6 +147,263 @@ namespace WPinternals
             catch (Exception ex)
             {
                 LogFile.LogException(ex, LogType.FileOnly);
+            }
+
+            LoadExtendedInfo();
+        }
+
+        // Read-outs that not every firmware has. A phone that does not know a command answers with an error and the row stays "Not reported".
+        // These come after the basic info, so a phone that is slow to answer them does not hold up the rest of the page.
+        private void LoadExtendedInfo()
+        {
+            try
+            {
+                ProductType = CurrentModel.ExecuteJsonMethodAsSingleValue("ReadTypeDesignator"); // RM-821
+                LogFile.Log("Product type: " + ProductType);
+
+                UefiSecureBoot = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadUefiSecureBootEnabled"), "Enabled", "Disabled");
+                LogFile.Log("UEFI Secure Boot: " + UefiSecureBoot);
+                PlatformSecureBoot = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadPlatformSecureBootEnabled"), "Enabled", "Disabled");
+                LogFile.Log("Platform Secure Boot: " + PlatformSecureBoot);
+                SecureFfu = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadSecureFfuEnabled"), "Enabled", "Disabled");
+                LogFile.Log("Secure FFU: " + SecureFfu);
+                Debugging = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadDebugDisabled"), "Disabled", "Enabled"); // The phone reports whether debugging is disabled
+                LogFile.Log("Debugging: " + Debugging);
+                Shk = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadSHKEnabled"), "Enabled", "Disabled");
+                LogFile.Log("SHK: " + Shk);
+                RdcCertificate = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadCertificateAvailable", new Dictionary<string, object>() { { "CertName", "RDC" } }), "Present", "Not present");
+                LogFile.Log("RDC certificate: " + RdcCertificate);
+
+                // "USB" means the phone takes its test mode image from the PC. Without it the phone boots test mode from its own storage.
+                string[] BootMethods = CurrentModel.ExecuteJsonMethodAsStringList("ReadSupportedTestModeBootMethods", "BootMethod");
+                TestModeBoot = BootMethods == null ? NotReported : BootMethods.Length == 0 ? "None" : string.Join(", ", BootMethods);
+                LogFile.Log("Test mode boot methods: " + TestModeBoot);
+
+                DeviceLogFiles = CurrentModel.ExecuteJsonMethodAsStringList("GetSupportedLogFiles", "SupportedLogFiles");
+                LogFile.Log("Device logs: " + (DeviceLogFiles == null ? NotReported : string.Join(", ", DeviceLogFiles)));
+            }
+            catch (Exception ex)
+            {
+                // After a failed transfer the next reply cannot be trusted to belong to the next request, so stop here.
+                LogFile.LogException(ex, LogType.FileOnly);
+            }
+        }
+
+        private const string NotReported = "Not reported";
+
+        private static string FlagText(bool? Flag, string TextOnTrue, string TextOnFalse)
+        {
+            return Flag == null ? NotReported : (bool)Flag ? TextOnTrue : TextOnFalse;
+        }
+
+        private const int DeviceLogChunkSize = 0x1000;
+
+        private void SaveDeviceLogs(string FolderPath)
+        {
+            try
+            {
+                int Saved = 0;
+
+                foreach (string LogName in DeviceLogFiles ?? [])
+                {
+                    JsonElement? SizeResult = CurrentModel.ExecuteJsonMethodAsResult("ReadLogFileSize", new Dictionary<string, object>() { { "LogFile", LogName } });
+                    if (SizeResult == null || !SizeResult.Value.TryGetProperty("LogSize", out JsonElement SizeElement))
+                    {
+                        LogFile.Log("Device log could not be read: " + LogName, LogType.FileAndConsole);
+                        continue;
+                    }
+
+                    int Size = SizeElement.GetInt32();
+                    using MemoryStream Content = new();
+                    bool Complete = true;
+
+                    while (Content.Length < Size)
+                    {
+                        JsonElement? Chunk = CurrentModel.ExecuteJsonMethodAsResult("ReadLogFile", new Dictionary<string, object>()
+                        {
+                            { "LogFile", LogName },
+                            { "ReadOffset", (int)Content.Length },
+                            { "ReadSize", Math.Min(DeviceLogChunkSize, Size - (int)Content.Length) }
+                        });
+
+                        // The log is sent as base64 text
+                        byte[] Data = Chunk != null && Chunk.Value.TryGetProperty("Log", out JsonElement LogElement) ? Convert.FromBase64String(LogElement.GetString() ?? "") : [];
+                        if (Data.Length == 0)
+                        {
+                            Complete = false;
+                            break;
+                        }
+
+                        Content.Write(Data, 0, Data.Length);
+                    }
+
+                    string FileName = string.Join("_", LogName.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+                    File.WriteAllBytes(Path.Combine(FolderPath, FileName), Content.ToArray());
+                    LogFile.Log("Device log saved: " + LogName + " (" + Content.Length + " of " + Size + " bytes)", LogType.FileAndConsole);
+
+                    if (Complete)
+                    {
+                        Saved++;
+                    }
+                }
+
+                int Total = DeviceLogFiles?.Length ?? 0;
+                DeviceLogsStatus = Saved == Total
+                    ? "Saved " + Saved + " device log" + (Saved == 1 ? "" : "s") + " to " + FolderPath
+                    : "Saved " + Saved + " of " + Total + " device logs to " + FolderPath + ". The others could not be read completely.";
+            }
+            catch (Exception ex)
+            {
+                LogFile.LogException(ex, LogType.FileAndConsole);
+                DeviceLogsStatus = "Error: The device logs could not be saved.";
+            }
+        }
+
+        public DelegateCommand SaveDeviceLogsCommand { get; } = null;
+
+        private string[] _DeviceLogFiles = null;
+        public string[] DeviceLogFiles
+        {
+            get
+            {
+                return _DeviceLogFiles;
+            }
+            set
+            {
+                _DeviceLogFiles = value;
+                OnPropertyChanged(nameof(DeviceLogFiles));
+                OnPropertyChanged(nameof(DeviceLogNames));
+                OnPropertyChanged(nameof(HasDeviceLogs));
+            }
+        }
+
+        public string DeviceLogNames => _DeviceLogFiles == null ? null : string.Join(", ", _DeviceLogFiles);
+
+        public bool HasDeviceLogs => _DeviceLogFiles?.Length > 0;
+
+        private string _DeviceLogsStatus = null;
+        public string DeviceLogsStatus
+        {
+            get
+            {
+                return _DeviceLogsStatus;
+            }
+            set
+            {
+                _DeviceLogsStatus = value;
+                OnPropertyChanged(nameof(DeviceLogsStatus));
+            }
+        }
+
+        private string _ProductType = null;
+        public string ProductType
+        {
+            get
+            {
+                return _ProductType;
+            }
+            set
+            {
+                _ProductType = value;
+                OnPropertyChanged(nameof(ProductType));
+            }
+        }
+
+        private string _UefiSecureBoot = null;
+        public string UefiSecureBoot
+        {
+            get
+            {
+                return _UefiSecureBoot;
+            }
+            set
+            {
+                _UefiSecureBoot = value;
+                OnPropertyChanged(nameof(UefiSecureBoot));
+            }
+        }
+
+        private string _PlatformSecureBoot = null;
+        public string PlatformSecureBoot
+        {
+            get
+            {
+                return _PlatformSecureBoot;
+            }
+            set
+            {
+                _PlatformSecureBoot = value;
+                OnPropertyChanged(nameof(PlatformSecureBoot));
+            }
+        }
+
+        private string _SecureFfu = null;
+        public string SecureFfu
+        {
+            get
+            {
+                return _SecureFfu;
+            }
+            set
+            {
+                _SecureFfu = value;
+                OnPropertyChanged(nameof(SecureFfu));
+            }
+        }
+
+        private string _Debugging = null;
+        public string Debugging
+        {
+            get
+            {
+                return _Debugging;
+            }
+            set
+            {
+                _Debugging = value;
+                OnPropertyChanged(nameof(Debugging));
+            }
+        }
+
+        private string _Shk = null;
+        public string Shk
+        {
+            get
+            {
+                return _Shk;
+            }
+            set
+            {
+                _Shk = value;
+                OnPropertyChanged(nameof(Shk));
+            }
+        }
+
+        private string _RdcCertificate = null;
+        public string RdcCertificate
+        {
+            get
+            {
+                return _RdcCertificate;
+            }
+            set
+            {
+                _RdcCertificate = value;
+                OnPropertyChanged(nameof(RdcCertificate));
+            }
+        }
+
+        private string _TestModeBoot = null;
+        public string TestModeBoot
+        {
+            get
+            {
+                return _TestModeBoot;
+            }
+            set
+            {
+                _TestModeBoot = value;
+                OnPropertyChanged(nameof(TestModeBoot));
             }
         }
 

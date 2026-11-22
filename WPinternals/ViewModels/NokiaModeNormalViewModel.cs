@@ -19,7 +19,10 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
+using WPinternals.HelperClasses;
 using WPinternals.Models.Lumia;
+using WPinternals.Models.Lumia.NCSd;
 
 namespace WPinternals
 {
@@ -54,8 +57,32 @@ namespace WPinternals
                 case "MassStorage":
                     RequestModeSwitch(PhoneInterfaces.Lumia_MassStorage);
                     break;
+                case "Restart":
+                    SetDeviceMode("Normal");
+                    break;
+                case "PowerOff":
+                    SetDeviceMode("PowerOff");
+                    break;
                 default:
                     return;
+            }
+        }
+
+        // The phone drops off USB as soon as it acts on this, so there is no reply to wait for.
+        private void SetDeviceMode(string DeviceMode)
+        {
+            try
+            {
+                LogFile.Log("Setting device mode: " + DeviceMode, LogType.FileAndConsole);
+                ((NokiaCareSuiteModel)CurrentModel).ExecuteJsonMethodAsync("SetDeviceMode", new Dictionary<string, object>()
+                {
+                    { "DeviceMode", DeviceMode },
+                    { "ResetMethod", "HwReset" }
+                });
+            }
+            catch (Exception Ex)
+            {
+                LogFile.LogException(Ex);
             }
         }
     }
