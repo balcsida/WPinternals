@@ -262,11 +262,5 @@ namespace WPinternals.Config
                 WriteConfig();
             }
         }
-
-        public string RegistrationName;
-        public string RegistrationEmail;
-        public string RegistrationSkypeID;
-        public string RegistrationTelegramID;
-        public string RegistrationKey;
     }
 }

@@ -85,9 +85,6 @@ DEALINGS IN THE SOFTWARE.
         <DataTemplate DataType="{x:Type local:DisclaimerAndNdaViewModel}">
             <local:DisclaimerAndNdaView />
         </DataTemplate>
-        <DataTemplate DataType="{x:Type local:RegistrationViewModel}">
-            <local:RegistrationView />
-        </DataTemplate>
         <DataTemplate DataType="{x:Type local:GettingStartedViewModel}">
             <local:GettingStartedView />
         </DataTemplate>

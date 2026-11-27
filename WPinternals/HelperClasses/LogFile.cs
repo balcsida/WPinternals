@@ -145,14 +145,6 @@ namespace WPinternals.HelperClasses
                 Assembly.GetExecutingAssembly().GetName().Version.Revision.ToString());
                 LogBuilder.AppendLine("Copyright Heathcliff74");
                 LogBuilder.AppendLine("Action: " + Action);
-                if (App.Config.RegistrationName != null)
-                    LogBuilder.AppendLine("Name: " + App.Config.RegistrationName);
-                if (App.Config.RegistrationEmail != null)
-                    LogBuilder.AppendLine("Mail: " + App.Config.RegistrationEmail);
-                if (App.Config.RegistrationSkypeID != null)
-                    LogBuilder.AppendLine("Skype: " + App.Config.RegistrationSkypeID);
-                if (App.Config.RegistrationTelegramID != null)
-                    LogBuilder.AppendLine("Telegram: " + App.Config.RegistrationTelegramID);
                 if (Environment.MachineName != null)
                     LogBuilder.AppendLine("Machine: " + Environment.MachineName);
             }
@@ -171,10 +163,7 @@ namespace WPinternals.HelperClasses
             {
                 Action = LogAction;
                 LogAction = null;
-                string FileName = "";
-                if (App.Config.RegistrationName != null)
-                    FileName += App.Config.RegistrationName + " - ";
-                FileName += DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " - " + Action + " - " +
+                string FileName = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " - " + Action + " - " +
                     Assembly.GetExecutingAssembly().GetName().Version.Major.ToString() + "." +
                     Assembly.GetExecutingAssembly().GetName().Version.Minor.ToString() + "." +
                     Assembly.GetExecutingAssembly().GetName().Version.Build.ToString() + "." +

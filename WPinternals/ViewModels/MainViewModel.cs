@@ -141,10 +141,6 @@ namespace WPinternals
             {
                 this.ContextViewModel = new DisclaimerViewModel(Disclaimer_Accepted);
             }
-            else if (Registration.IsPrerelease && !Registration.IsRegistered())
-            {
-                ContextViewModel = new RegistrationViewModel(Registration_Completed, Registration_Failed);
-            }
             else
             {
                 StartOperation();
@@ -154,27 +150,7 @@ namespace WPinternals
         private void Disclaimer_Accepted()
         {
             ContextViewModel = null;
-
-            if (Registration.IsPrerelease && !Registration.IsRegistered())
-            {
-                ContextViewModel = new RegistrationViewModel(Registration_Completed, Registration_Failed);
-            }
-            else
-            {
-                StartOperation();
-            }
-        }
-
-        private void Registration_Completed()
-        {
-            ContextViewModel = null;
             StartOperation();
-        }
-
-        private void Registration_Failed()
-        {
-            ContextViewModel = new MessageViewModel("Registration failed", () => Environment.Exit(0));
-            ((MessageViewModel)ContextViewModel).SubMessage = "Check your filewall settings";
         }
 
         public void StartOperation()

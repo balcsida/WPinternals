@@ -54,7 +54,7 @@ namespace WPinternals
                 NeedLicenseAgrement = true;
             }
 
-            if ((!Registration.IsPrerelease || Registration.IsRegistered()) && !NeedLicenseAgrement)
+            if (!NeedLicenseAgrement)
             {
                 // USB communication uses Windows Messages and therefore the MainViewModel
                 // can only be created after the Main Window was initialized.
@@ -64,7 +64,7 @@ namespace WPinternals
             else if (Environment.GetCommandLineArgs().Length > 1)
             {
                 Console.WriteLine("First time use");
-                Console.WriteLine("Switching to graphic user interface for license and registration");
+                Console.WriteLine("Switching to graphic user interface for the license");
                 CommandLine.CloseConsole(false);
             }
 
