@@ -146,7 +146,6 @@ DEALINGS IN THE SOFTWARE.
                                 <RowDefinition />
                                 <RowDefinition />
                                 <RowDefinition />
-                                <RowDefinition />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Boot policy" />
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Path=BootPolicy}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
@@ -161,18 +160,16 @@ DEALINGS IN THE SOFTWARE.
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Sim lock" />
                             <TextBlock Grid.Row="5" Grid.Column="1" Text="Disabled" FontWeight="Bold" Foreground="#FF40C133" TextWrapping="Wrap" Visibility="{Binding Path=IsSimLocked, Converter={StaticResource InverseVisibilityConverter}}" />
                             <TextBlock Grid.Row="5" Grid.Column="1" Text="Enabled" FontWeight="Bold" Foreground="#FFAC3631" TextWrapping="Wrap" Visibility="{Binding Path=IsSimLocked, Converter={StaticResource VisibilityConverter}}"/>
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="UEFI Secure Boot" />
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Path=UefiSecureBoot}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Platform Secure Boot" />
-                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Path=PlatformSecureBoot}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Secure FFU" />
-                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding Path=SecureFfu}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Debugging" />
-                            <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding Path=Debugging}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="10" Grid.Column="0" Text="SHK" />
-                            <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding Path=Shk}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="11" Grid.Column="0" Text="RDC certificate" />
-                            <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding Path=RdcCertificate}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Platform Secure Boot" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Path=PlatformSecureBoot}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Secure FFU" />
+                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Path=SecureFfu}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Debugging" />
+                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding Path=Debugging}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="SHK" />
+                            <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding Path=Shk}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="10" Grid.Column="0" Text="RDC certificate" />
+                            <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding Path=RdcCertificate}" FontWeight="Bold" Foreground="#FF3753A6" TextWrapping="Wrap" />
                         </Grid>
                         <LineBreak />
                         <LineBreak />

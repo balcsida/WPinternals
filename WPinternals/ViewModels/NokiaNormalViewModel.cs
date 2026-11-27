@@ -161,8 +161,8 @@ namespace WPinternals
                 ProductType = CurrentModel.ExecuteJsonMethodAsSingleValue("ReadTypeDesignator"); // RM-821
                 LogFile.Log("Product type: " + ProductType);
 
-                UefiSecureBoot = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadUefiSecureBootEnabled"), "Enabled", "Disabled");
-                LogFile.Log("UEFI Secure Boot: " + UefiSecureBoot);
+                // ReadUefiSecureBootEnabled is left out on purpose. A phone with an unlocked bootloader still answers true,
+                // while its flash app reports UEFI Secure Boot as disabled. Flash mode shows the real status.
                 PlatformSecureBoot = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadPlatformSecureBootEnabled"), "Enabled", "Disabled");
                 LogFile.Log("Platform Secure Boot: " + PlatformSecureBoot);
                 SecureFfu = FlagText(CurrentModel.ExecuteJsonMethodAsSingleBoolean("ReadSecureFfuEnabled"), "Enabled", "Disabled");
@@ -306,20 +306,6 @@ namespace WPinternals
             {
                 _ProductType = value;
                 OnPropertyChanged(nameof(ProductType));
-            }
-        }
-
-        private string _UefiSecureBoot = null;
-        public string UefiSecureBoot
-        {
-            get
-            {
-                return _UefiSecureBoot;
-            }
-            set
-            {
-                _UefiSecureBoot = value;
-                OnPropertyChanged(nameof(UefiSecureBoot));
             }
         }
 
