@@ -1627,7 +1627,53 @@ namespace WPinternals
         //
         // Assumes phone in Flash mode
         //
-        internal static async Task LumiaRelockUEFI(PhoneNotifierViewModel Notifier, string FFUPath = null, bool DoResetFirst = true, SetWorkingStatus SetWorkingStatus = null, UpdateWorkingStatus UpdateWorkingStatus = null, ExitSuccess ExitSuccess = null, ExitFailure ExitFailure = null)
+        // Windows reports a volume that BitLocker keeps locked with FVE_E_LOCKED_VOLUME (0x80310000). In an IOException that becomes 0x80370000.
+        // A phone with device encryption turned on shows its MainOS like that in Mass Storage mode. No file on it can be read or changed.
+        internal static bool IsLockedByBitLocker(string Drive)
+        {
+            try
+            {
+                _ = Directory.GetFileSystemEntries(Drive + "\\");
+                return false;
+            }
+            catch (IOException Ex)
+            {
+                return (Ex.HResult == unchecked((int)0x80370000)) || (Ex.HResult == unchecked((int)0x80310000));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        // Gets a phone out of Mass Storage mode. After this it is in Bootloader mode or in Flash mode.
+        private static async Task LeaveMassStorageMode(PhoneNotifierViewModel Notifier, SetWorkingStatus SetWorkingStatus, string SequenceName)
+        {
+            if ((Notifier.CurrentModel is MassStorage Storage) && Storage.DoesDeviceSupportReboot())
+            {
+                SetWorkingStatus("Rebooting phone...");
+                await SwitchModeViewModel.SwitchTo(Notifier, PhoneInterfaces.Lumia_Flash);
+            }
+            else
+            {
+                LogFile.Log("The phone is currently in Mass Storage Mode", LogType.ConsoleOnly);
+                LogFile.Log("To continue the " + SequenceName + "-sequence, the phone needs to be rebooted", LogType.ConsoleOnly);
+                LogFile.Log("Keep the phone connected to the PC", LogType.ConsoleOnly);
+                LogFile.Log("Reboot the phone manually by pressing and holding the power-button of the phone for about 10 seconds until it vibrates", LogType.ConsoleOnly);
+                LogFile.Log("The " + SequenceName + "-sequence will resume automatically", LogType.ConsoleOnly);
+                LogFile.Log("Waiting for manual reset of the phone...", LogType.ConsoleOnly);
+
+                SetWorkingStatus("You need to manually reset your phone now!", "The phone is currently in Mass Storage Mode. To continue the " + SequenceName + "-sequence, the phone needs to be rebooted. Keep the phone connected to the PC. The " + SequenceName + "-sequence will resume automatically.", null, false, WPinternalsStatus.WaitingForManualReset);
+
+                await Notifier.WaitForRemoval();
+
+                SetWorkingStatus("Rebooting phone...");
+
+                await Notifier.WaitForArrival();
+            }
+        }
+
+        internal static async Task LumiaRelockUEFI(PhoneNotifierViewModel Notifier, string FFUPath = null, bool DoResetFirst = true, SetWorkingStatus SetWorkingStatus = null, UpdateWorkingStatus UpdateWorkingStatus = null, ExitSuccess ExitSuccess = null, ExitFailure ExitFailure = null, bool SkipMassStorage = false)
         {
             if (SetWorkingStatus == null)
             {
@@ -1698,7 +1744,8 @@ namespace WPinternals
                     }
                 }
 
-                if (IsSpecB || IsUnlockedPartitionSBL3 != null)
+                // SkipMassStorage is for a phone of which it is known that nothing was changed on MainOS
+                if (!SkipMassStorage && (IsSpecB || IsUnlockedPartitionSBL3 != null))
                 {
                     try
                     {
@@ -1717,33 +1764,42 @@ namespace WPinternals
                         // Now relock the phone
                         MassStorage Storage = (MassStorage)Notifier.CurrentModel;
 
-                        App.PatchEngine.TargetPath = Storage.Drive + "\\EFIESP\\";
-                        App.PatchEngine.Restore("SecureBootHack-V2-EFIESP");
-                        App.PatchEngine.Restore("SecureBootHack-V1.1-EFIESP");
-                        App.PatchEngine.Restore("SecureBootHack-V1-EFIESP");
-
-                        App.PatchEngine.TargetPath = Storage.Drive + "\\";
-                        App.PatchEngine.Restore("SecureBootHack-MainOS");
-                        App.PatchEngine.Restore("RootAccess-MainOS");
-
-                        // Edit BCD
-                        LogFile.Log("Edit BCD");
-                        using (Stream BCDFileStream = new FileStream(Storage.Drive + @"\EFIESP\efi\Microsoft\Boot\BCD", FileMode.Open, FileAccess.ReadWrite))
+                        // On a phone with an encrypted MainOS no file can be reached, also not the ones on EFIESP, which is mounted
+                        // inside MainOS. The partitions themselves can still be read, and that is what the flash below works with.
+                        if (IsLockedByBitLocker(Storage.Drive))
                         {
-                            using DiscUtils.Registry.RegistryHive BCDHive = new(BCDFileStream);
-                            DiscUtils.BootConfig.Store BCDStore = new(BCDHive.Root);
-                            DiscUtils.BootConfig.BcdObject MobileStartupObject = BCDStore.GetObject(new Guid("{01de5a27-8705-40db-bad6-96fa5187d4a6}"));
-                            DiscUtils.BootConfig.Element NoCodeIntegrityElement = MobileStartupObject.GetElement(0x16000048);
-                            if (NoCodeIntegrityElement != null)
-                            {
-                                MobileStartupObject.RemoveElement(0x16000048);
-                            }
+                            LogFile.Log("The storage of the phone is encrypted. Patched files cannot be restored on it.", LogType.FileAndConsole);
+                        }
+                        else
+                        {
+                            App.PatchEngine.TargetPath = Storage.Drive + "\\EFIESP\\";
+                            App.PatchEngine.Restore("SecureBootHack-V2-EFIESP");
+                            App.PatchEngine.Restore("SecureBootHack-V1.1-EFIESP");
+                            App.PatchEngine.Restore("SecureBootHack-V1-EFIESP");
 
-                            DiscUtils.BootConfig.BcdObject WinLoadObject = BCDStore.GetObject(new Guid("{7619dcc9-fafe-11d9-b411-000476eba25f}"));
-                            NoCodeIntegrityElement = WinLoadObject.GetElement(0x16000048);
-                            if (NoCodeIntegrityElement != null)
+                            App.PatchEngine.TargetPath = Storage.Drive + "\\";
+                            App.PatchEngine.Restore("SecureBootHack-MainOS");
+                            App.PatchEngine.Restore("RootAccess-MainOS");
+
+                            // Edit BCD
+                            LogFile.Log("Edit BCD");
+                            using (Stream BCDFileStream = new FileStream(Storage.Drive + @"\EFIESP\efi\Microsoft\Boot\BCD", FileMode.Open, FileAccess.ReadWrite))
                             {
-                                WinLoadObject.RemoveElement(0x16000048);
+                                using DiscUtils.Registry.RegistryHive BCDHive = new(BCDFileStream);
+                                DiscUtils.BootConfig.Store BCDStore = new(BCDHive.Root);
+                                DiscUtils.BootConfig.BcdObject MobileStartupObject = BCDStore.GetObject(new Guid("{01de5a27-8705-40db-bad6-96fa5187d4a6}"));
+                                DiscUtils.BootConfig.Element NoCodeIntegrityElement = MobileStartupObject.GetElement(0x16000048);
+                                if (NoCodeIntegrityElement != null)
+                                {
+                                    MobileStartupObject.RemoveElement(0x16000048);
+                                }
+
+                                DiscUtils.BootConfig.BcdObject WinLoadObject = BCDStore.GetObject(new Guid("{7619dcc9-fafe-11d9-b411-000476eba25f}"));
+                                NoCodeIntegrityElement = WinLoadObject.GetElement(0x16000048);
+                                if (NoCodeIntegrityElement != null)
+                                {
+                                    WinLoadObject.RemoveElement(0x16000048);
+                                }
                             }
                         }
 
@@ -1801,6 +1857,13 @@ namespace WPinternals
 
                         // If switching to mass storage mode failed, then we just skip that part. This might be a half unlocked phone.
                         LogFile.Log("Skipping Mass Storage mode", LogType.FileAndConsole);
+                    }
+
+                    // When the switch worked and something failed after it, the phone is still in Mass Storage mode. That is what happens
+                    // when MainOS is encrypted. The rest is done from Flash mode, and the phone does not get there by itself.
+                    if (Notifier.CurrentInterface == PhoneInterfaces.Lumia_MassStorage)
+                    {
+                        await LeaveMassStorageMode(Notifier, SetWorkingStatus, "relock");
                     }
                 }
 
@@ -2415,6 +2478,41 @@ namespace WPinternals
                 SetWorkingStatus("Create backup partition...", null, null);
 
                 MassStorage MassStorage = (MassStorage)Notifier.CurrentModel;
+
+                if (IsLockedByBitLocker(MassStorage.Drive))
+                {
+                    // The unlock needs to patch files on MainOS, and that is not possible here. This is the first moment at which it can
+                    // be seen. Nothing is changed on MainOS yet, so the phone can be put back completely from Flash mode.
+                    const string EncryptedMessage = "The storage of this phone is encrypted, so the changes for the unlock cannot be made. Turn off \"Device encryption\" in the settings of the phone, wait until the phone is done decrypting, and then unlock again.";
+                    const string NotRestoredMessage = " The phone could not be put back as it was. Use \"Restore bootloader\" for that.";
+
+                    LogFile.Log("The storage of the phone is encrypted. Putting the phone back as it was.", LogType.FileAndConsole);
+                    SetWorkingStatus("Problem detected, rolling back...", EncryptedMessage);
+
+                    await LeaveMassStorageMode(Notifier, SetWorkingStatus, "restore");
+
+                    if (Notifier.CurrentInterface == PhoneInterfaces.Lumia_Bootloader)
+                    {
+                        ((LumiaBootManagerAppModel)Notifier.CurrentModel).SwitchToFlashAppContext();
+                    }
+
+                    if (Notifier.CurrentInterface != PhoneInterfaces.Lumia_Flash)
+                    {
+                        await Notifier.WaitForArrival();
+                    }
+
+                    if (Notifier.CurrentInterface != PhoneInterfaces.Lumia_Flash)
+                    {
+                        throw new WPinternalsException("Failed to unlock the bootloader", EncryptedMessage + NotRestoredMessage);
+                    }
+
+                    bool Restored = false;
+                    await LumiaRelockUEFI(Notifier, ProfileFFU.Path, true, SetWorkingStatus, UpdateWorkingStatus, (m, s) => Restored = true, (m, s) => { }, SkipMassStorage: true);
+
+                    ExitFailure("Failed to unlock the bootloader", EncryptedMessage + (Restored ? " The phone was put back as it was." : NotRestoredMessage));
+                    return;
+                }
+
                 GPTChunk = MassStorage.ReadSectors(0, 0x100);
                 GPT = new GPT(GPTChunk);
 

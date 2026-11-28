@@ -151,6 +151,10 @@ DEALINGS IN THE SOFTWARE.
                                 <Run Text="The unlock sequence for Lumia's with bootloader spec B depends on a certain &quot;Boot order&quot;. Right after a Full Flash or right after you relocked a phone, this boot order is different. When you flash an FFU, you can interrupt the boot immediately, before it has completed its first boot. If you would then try to unlock the bootloader, this will fail halfway. This problem will be detected and the changes will be rolled back. A simple reboot will solve the problem; the boot order is restored. After that you can start the unlock sequence again." />
                                 <LineBreak />
                                 <LineBreak />
+                                <Run Text="Warning: " Foreground="Red" FontWeight="Bold"/>
+                                <Run Text="A phone with &quot;Device encryption&quot; turned on cannot be unlocked. Turn it off in the settings of the phone first, and wait until the phone is done decrypting. Windows Phone Internals can only see that a phone is encrypted when the unlock is halfway. It then puts the phone back as it was." />
+                                <LineBreak />
+                                <LineBreak />
                                 <Run Text="When you perform a &quot;Custom Flash&quot; Windows Phone Internals will also need an original FFU file for this phone, to extract some profiling information from it. If you don't have an FFU-image for your phone yet, you can "/>
                                 <Hyperlink NavigateUri="Download">
                                     <Run Text="download"/>
