@@ -189,7 +189,7 @@ namespace WPinternals
             // Send FFU headers
             UInt64 CombinedFFUHeaderSize = FFU.HeaderSize;
             byte[] FfuHeader = new byte[CombinedFFUHeaderSize];
-            FileStream FfuFile = new(FFU.Path, FileMode.Open, FileAccess.Read);
+            Stream FfuFile = FFU.OpenStream();
             FfuFile.Read(FfuHeader, 0, (int)CombinedFFUHeaderSize);
             FfuFile.Close();
 

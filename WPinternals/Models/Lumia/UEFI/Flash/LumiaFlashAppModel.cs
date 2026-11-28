@@ -1061,6 +1061,9 @@ namespace WPinternals.Models.UEFIApps.Flash
 
         public void FlashFFU(FFU FFU, ProgressUpdater UpdaterPerChunk, bool ResetAfterwards = true, byte Options = 0)
         {
+            // A flash sends the whole image. Never start one with an image that is not all there.
+            PartialFfu.ThrowIfPartial(FFU);
+
             LogFile.BeginAction("FlashFFU");
 
             ProgressUpdater Progress = UpdaterPerChunk;
@@ -1073,7 +1076,7 @@ namespace WPinternals.Models.UEFIApps.Flash
 
             ulong CombinedFFUHeaderSize = FFU.HeaderSize;
             byte[] FfuHeader = new byte[CombinedFFUHeaderSize];
-            using (FileStream FfuFile = new(FFU.Path, FileMode.Open, FileAccess.Read))
+            using (Stream FfuFile = FFU.OpenStream())
             {
                 FfuFile.Read(FfuHeader, 0, (int)CombinedFFUHeaderSize);
                 SendFfuHeaderV1(FfuHeader, Options);

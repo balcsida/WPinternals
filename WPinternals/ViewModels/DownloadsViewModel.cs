@@ -59,6 +59,7 @@ namespace WPinternals
             RegistryKey Key = Registry.CurrentUser.OpenSubKey(@"Software\WPInternals", true) ?? Registry.CurrentUser.CreateSubKey(@"Software\WPInternals");
 
             DownloadFolder = (string)Key.GetValue("DownloadFolder", @"C:\ProgramData\WPinternals\Repository");
+            _PartialFfuDownload = !(Key.GetValue("PartialFfuDownload") is int Choice && Choice == 0);
             Key.Close();
 
             // Without this timer the speed and the time left of a download stay at zero.
@@ -405,7 +406,7 @@ namespace WPinternals
                 {
                     foreach (FoundFile File in Found)
                     {
-                        SearchResultList.Add(new SearchResult(File.Name, File.URL, ProductType, CallbackFor(File.Kind), ProductType, Found.Count <= MaxSizeLookups));
+                        SearchResultList.Add(new SearchResult(File.Name, File.URL, ProductType, CallbackFor(File.Kind), ProductType, Found.Count <= MaxSizeLookups) { IsFfu = File.Kind == FoundKind.Ffu });
                     }
 
                     SearchStatusText = Status;
@@ -414,10 +415,11 @@ namespace WPinternals
             }).Start();
         }
 
-        internal void Download(string URL, string Category, Action<string[], object> Callback, object State = null)
+        // PartialFfu is for an FFU-image: only the part that unlocking and Mass Storage mode need is fetched, and the result is a partial FFU.
+        internal void Download(string URL, string Category, Action<string[], object> Callback, object State = null, bool PartialFfu = false)
         {
             string Folder = Category == null ? DownloadFolder : Path.Combine(DownloadFolder, Category);
-            DownloadList.Add(new DownloadEntry(URL, Folder, null, Callback, State));
+            DownloadList.Add(new DownloadEntry(URL, Folder, null, Callback, State, PartialFfu));
         }
 
         internal void Download(string[] URLs, string Category, Action<string[], object> Callback, object State = null)
@@ -465,7 +467,7 @@ namespace WPinternals
                 {
                     foreach (FoundFile File in Wanted)
                     {
-                        Download(File.URL, ProductType, CallbackFor(File.Kind), ProductType);
+                        Download(File.URL, ProductType, CallbackFor(File.Kind), ProductType, (File.Kind == FoundKind.Ffu) && PartialFfuDownload);
                     }
 
                     SearchStatusText = Status;
@@ -477,7 +479,14 @@ namespace WPinternals
         {
             foreach (SearchResult Result in SearchResultList.Where(r => r.IsSelected))
             {
-                App.DownloadManager.Download(Result.URLs, Result.Category, Result.Callback, Result.State);
+                if (Result.IsFfu && PartialFfuDownload)
+                {
+                    Download(Result.URLs[0], Result.Category, Result.Callback, Result.State, true);
+                }
+                else
+                {
+                    App.DownloadManager.Download(Result.URLs, Result.Category, Result.Callback, Result.State);
+                }
             }
         }
 
@@ -487,9 +496,18 @@ namespace WPinternals
             App.Config.AddFfuToRepository(Files[0]);
 
             bool Added = App.Config.FFURepository.Any(e => string.Equals(e.Path, Files[0], StringComparison.CurrentCultureIgnoreCase));
-            SearchStatusText = Added
-                ? "\"" + Path.GetFileName(Files[0]) + "\" was added to the repository."
-                : "Error: \"" + Path.GetFileName(Files[0]) + "\" was downloaded, but could not be added to the repository.";
+            if (!Added)
+            {
+                SearchStatusText = "Error: \"" + Path.GetFileName(Files[0]) + "\" was downloaded, but could not be added to the repository.";
+            }
+            else if (Files[0].EndsWith(PartialFfu.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                SearchStatusText = "\"" + Path.GetFileName(Files[0]) + "\" was added to the repository. It holds the part of the FFU-file that unlocking and Mass Storage mode need.";
+            }
+            else
+            {
+                SearchStatusText = "\"" + Path.GetFileName(Files[0]) + "\" was added to the repository.";
+            }
         }
 
         // LumiaDB packs the emergency files of a product type in one zip. It lands in the folder named after the product type.
@@ -542,6 +560,25 @@ namespace WPinternals
             get
             {
                 return _DownloadAllCommand ??= new DelegateCommand(() => DownloadAll());
+            }
+        }
+
+        // On: of an FFU-file only the part that unlocking and Mass Storage mode need is downloaded.
+        private bool _PartialFfuDownload = true;
+        public bool PartialFfuDownload
+        {
+            get
+            {
+                return _PartialFfuDownload;
+            }
+            set
+            {
+                if (_PartialFfuDownload != value)
+                {
+                    _PartialFfuDownload = value;
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\WPInternals", "PartialFfuDownload", value ? 1 : 0, RegistryValueKind.DWord);
+                    OnPropertyChanged(nameof(PartialFfuDownload));
+                }
             }
         }
 
@@ -816,11 +853,15 @@ namespace WPinternals
         internal long[] Speeds = new long[10];
         internal long LastBytesReceived;
         internal long BytesReceived;
+        private readonly bool PartialFfu;
+        private string ResultPath;
+        private string FailureText;
         private bool ProgressSeen;
         private readonly Stopwatch SpeedClock = Stopwatch.StartNew();
 
-        internal DownloadEntry(string URL, string Folder, string[] URLCollection, Action<string[], object> Callback, object State)
+        internal DownloadEntry(string URL, string Folder, string[] URLCollection, Action<string[], object> Callback, object State, bool PartialFfu = false)
         {
+            this.PartialFfu = PartialFfu;
             UIContext = SynchronizationContext.Current;
             this.URL = URL;
             this.Callback = Callback;
@@ -833,6 +874,28 @@ namespace WPinternals
             Status = DownloadStatus.Downloading;
             new Thread(() =>
             {
+                if (PartialFfu)
+                {
+                    try
+                    {
+                        ResultPath = PartialFfuDownloader.Download(URL, Folder, (Done, Total) =>
+                        {
+                            Size = Total;
+                            Client_DownloadProgressChanged(new HttpClientDownloadProgress(Done, Total));
+                        });
+                        Client_DownloadFileCompleted(false);
+                    }
+                    catch (Exception Ex)
+                    {
+                        Exception Cause = Ex is AggregateException Aggregate ? Aggregate.Flatten().InnerException : Ex;
+                        LogFile.LogException(Cause, LogType.FileOnly);
+                        FailureText = "Error: The needed part of \"" + Name + "\" could not be downloaded. " + Cause.Message + (Cause is WPinternalsException Detailed && Detailed.SubMessage != null ? ". " + Detailed.SubMessage : "");
+                        Client_DownloadFileCompleted(true);
+                    }
+
+                    return;
+                }
+
                 Size = DownloadsViewModel.GetFileLengthFromURL(URL);
 
                 //Client = new HttpClient();
@@ -856,6 +919,9 @@ namespace WPinternals
 
                 if (status.FileStatus == FileStatus.Failed || status.FileStatus == FileStatus.Expired)
                 {
+                    FailureText = status.FileStatus == FileStatus.Expired
+                        ? "Error: \"" + Name + "\" is not on the server."
+                        : "Error: \"" + Name + "\" could not be downloaded. Start the download again to go on where it stopped.";
                     Client_DownloadFileCompleted(true);
                 }
 
@@ -877,18 +943,23 @@ namespace WPinternals
             {
                 Status = Error ? DownloadStatus.Failed : DownloadStatus.Ready;
                 App.DownloadManager.DownloadList.Remove(this);
+                if (Error && (FailureText != null))
+                {
+                    App.DownloadManager.SearchStatusText = FailureText;
+                }
+
                 if (Status == DownloadStatus.Ready)
                 {
                     if (URLCollection?.Any(c => App.DownloadManager.DownloadList.Any(d => d.URL == c)) != true) // if there are no files left to download from this collection, then call the callback-function.
                     {
-                        Client.Dispose();
+                        Client?.Dispose();
                         Client = null;
 
                         string[] Files;
                         if (URLCollection == null)
                         {
                             Files = new string[1];
-                            Files[0] = Path.Combine(Folder, DownloadsViewModel.GetFileNameFromURL(URL));
+                            Files[0] = ResultPath ?? Path.Combine(Folder, DownloadsViewModel.GetFileNameFromURL(URL));
                         }
                         else
                         {
@@ -1092,6 +1163,7 @@ namespace WPinternals
         internal Action<string[], object> Callback;
         internal object State;
         internal string Category;
+        internal bool IsFfu;
 
         internal SearchResult(string URL, string Category, Action<string[], object> Callback, object State)
         {

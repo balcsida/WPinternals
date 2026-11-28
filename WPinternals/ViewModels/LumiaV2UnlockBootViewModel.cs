@@ -647,6 +647,12 @@ namespace WPinternals
             }
 
             FFU FFU = new(FFUPath);
+            if (PerformFullFlashFirst)
+            {
+                // The full flash sends the whole image. Never start one with an image that is not all there.
+                PartialFfu.ThrowIfPartial(FFU);
+            }
+
             UInt32 UpdateType = ByteOperations.ReadUInt32(FFU.StoreHeader, 0);
             if (UpdateType != 0)
             {
@@ -1096,7 +1102,7 @@ namespace WPinternals
                         }
 
                         Step = -2;
-                        using (FileStream FfuFile = new(FFU.Path, FileMode.Open, FileAccess.Read))
+                        using (Stream FfuFile = FFU.OpenStream())
                         {
                             // On every flashing phase we need to send the full header again to reset all the counters.
                             FfuFile.Read(FfuHeader, 0, (int)CombinedFFUHeaderSize);
@@ -1822,7 +1828,7 @@ namespace WPinternals
                         PartialHeader = new byte[UefiMemorySim.PageSize];
                         ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuHeaderV2(CurrentGapFill, 0, PartialHeader, Options); // Fill memory gap
                     }
-                    using (FileStream FfuFile = new(FFU.Path, FileMode.Open, FileAccess.Read))
+                    using (Stream FfuFile = FFU.OpenStream())
                     {
                         // On every flashing phase we need to send the full header again, because this triggers ffu_import_invalidate(), which is necessary to reset all the counters.
                         FfuFile.Read(FfuHeader, 0, (int)CombinedFFUHeaderSize);

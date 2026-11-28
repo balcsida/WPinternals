@@ -19,7 +19,10 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using WPinternals.HelperClasses;
 
 namespace WPinternals
@@ -32,8 +35,14 @@ namespace WPinternals
         internal byte[] ImageHeader;
         internal byte[] StoreHeader;
         private readonly int?[] ChunkIndexes;
-        private FileStream FFUFile = null;
+        private Stream FFUFile = null;
         private int FileOpenCount = 0;
+
+        // Where the image is read from when it is not a file on disk, for example an image on a web server
+        private readonly Func<Stream> StreamSource;
+
+        // True for an image that was only downloaded in part. See PartialFfu.
+        internal bool IsPartial;
 
         internal string PlatformID;
         internal GPT GPT;
@@ -43,9 +52,16 @@ namespace WPinternals
         internal UInt64 PayloadSize;
         internal UInt64 TotalChunkCount;
 
-        internal FFU(string Path)
+        internal FFU(string Path) : this(Path, null)
+        {
+        }
+
+        // StreamSource is for an image that is not a file on disk. It is called whenever the image is opened.
+        internal FFU(string Path, Func<Stream> StreamSource)
         {
             this.Path = Path;
+            this.StreamSource = StreamSource;
+            IsPartial = (StreamSource == null) && PartialFfu.IsPartialFfu(Path);
 
             try
             {
@@ -173,6 +189,11 @@ namespace WPinternals
 
         internal static bool IsFFU(string FileName)
         {
+            if (PartialFfu.IsPartialFfu(FileName))
+            {
+                return true;
+            }
+
             bool Result = false;
 
             FileStream FFUFile = new(FileName, FileMode.Open, FileAccess.Read);
@@ -191,10 +212,22 @@ namespace WPinternals
         {
             if (FFUFile == null)
             {
-                FFUFile = new FileStream(Path, FileMode.Open, FileAccess.Read);
+                FFUFile = OpenStream();
                 FileOpenCount = 0;
             }
             FileOpenCount++;
+        }
+
+        // A read-only stream over the complete image, whatever it is stored in.
+        // For an image that was downloaded in part, a read that touches a part that is not there fails.
+        internal Stream OpenStream()
+        {
+            if (StreamSource != null)
+            {
+                return StreamSource();
+            }
+
+            return IsPartial ? new PartialFfuStream(Path) : new FileStream(Path, FileMode.Open, FileAccess.Read);
         }
 
         private void CloseFile()
@@ -329,6 +362,9 @@ namespace WPinternals
 
             byte[] Buffer = new byte[ChunkSize];
 
+            // Find out before the output file is created, so that half a partition is never left behind
+            EnsureChunksPresent(FirstChunk, LastChunk);
+
             OpenFile();
 
             FileStream OutputFile = new(FilePath, FileMode.Create, FileAccess.Write);
@@ -424,6 +460,102 @@ namespace WPinternals
         {
             int SectorsPerChunk = ChunkSize / 0x200;
             return SectorIndex % SectorsPerChunk;
+        }
+
+        private void EnsureChunksPresent(int FirstChunk, int LastChunk)
+        {
+            if (!IsPartial)
+            {
+                return;
+            }
+
+            long BaseOffset = (long)SecurityHeader.Length + ImageHeader.Length + StoreHeader.Length;
+            using PartialFfuStream Stream = new(Path);
+            for (int i = FirstChunk; i <= LastChunk; i++)
+            {
+                if ((i < ChunkIndexes.Length) && (ChunkIndexes[i] != null) && !Stream.IsPresent(BaseOffset + ((long)ChunkIndexes[i] * ChunkSize), ChunkSize))
+                {
+                    throw new WPinternalsException(PartialFfu.NotCompleteMessage, PartialFfu.NotCompleteSubMessage);
+                }
+            }
+        }
+
+        // The parts of the image file that hold the headers, the partition table and the partitions that are asked for.
+        // Offsets and lengths are positions in the image file.
+        internal List<(long Offset, long Length)> GetFileExtents(Func<Partition, bool> IsWanted)
+        {
+            SortedSet<int> FileChunks = [];
+            ulong SectorsPerChunk = (ulong)(ChunkSize / 0x200);
+
+            void Add(ulong FirstSector, ulong LastSector)
+            {
+                ulong Last = Math.Min((ulong)ChunkIndexes.Length - 1, LastSector / SectorsPerChunk);
+                for (ulong i = FirstSector / SectorsPerChunk; i <= Last; i++)
+                {
+                    if (ChunkIndexes[i] != null)
+                    {
+                        _ = FileChunks.Add((int)ChunkIndexes[i]);
+                    }
+                }
+            }
+
+            Add(0, 0x21); // MBR and GPT
+            foreach (Partition Current in GPT.Partitions.Where(IsWanted))
+            {
+                Add(Current.FirstSector, Current.LastSector);
+            }
+
+            long BaseOffset = (long)SecurityHeader.Length + ImageHeader.Length + StoreHeader.Length;
+            List<(long Offset, long Length)> Extents = [(0, BaseOffset)];
+            foreach (int FileChunk in FileChunks)
+            {
+                long Offset = BaseOffset + ((long)FileChunk * ChunkSize);
+                (long LastOffset, long LastLength) = Extents[^1];
+                if (LastOffset + LastLength == Offset)
+                {
+                    Extents[^1] = (LastOffset, LastLength + ChunkSize);
+                }
+                else
+                {
+                    Extents.Add((Offset, ChunkSize));
+                }
+            }
+
+            return Extents;
+        }
+
+        // The security header holds a SHA-256 hash for every chunk that comes after it: the other headers and the payload.
+        // This checks data that starts at the given position in the image file. The position has to be the start of such a chunk.
+        internal bool VerifyChunks(long FileOffset, byte[] Data)
+        {
+            if (ByteOperations.ReadUInt32(SecurityHeader, 0x14) != 0x800C) // CALG_SHA_256
+            {
+                throw new WPinternalsException("Unsupported FFU-image", "The hash table of the FFU-image is not SHA-256.");
+            }
+
+            long TableOffset = ByteOperations.ReadUInt32(SecurityHeader, 0x00) + ByteOperations.ReadUInt32(SecurityHeader, 0x18);
+            long TableSize = ByteOperations.ReadUInt32(SecurityHeader, 0x1C);
+            long FirstChunk = Math.DivRem(FileOffset - SecurityHeader.Length, ChunkSize, out long Remainder);
+            if ((FileOffset < SecurityHeader.Length) || (Remainder != 0) || ((Data.Length % ChunkSize) != 0))
+            {
+                throw new ArgumentException("Not on a chunk boundary");
+            }
+
+            for (int i = 0; i < Data.Length / ChunkSize; i++)
+            {
+                long EntryOffset = TableOffset + ((FirstChunk + i) * 0x20);
+                if (EntryOffset + 0x20 > TableOffset + TableSize)
+                {
+                    return false;
+                }
+
+                if (!SHA256.HashData(Data.AsSpan(i * ChunkSize, ChunkSize)).AsSpan().SequenceEqual(SecurityHeader.AsSpan((int)EntryOffset, 0x20)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         internal bool IsPartitionPresentInFFU(string PartitionName)

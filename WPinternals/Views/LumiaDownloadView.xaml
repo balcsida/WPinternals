@@ -169,6 +169,10 @@ DEALINGS IN THE SOFTWARE.
                     </StackPanel>
                 </Grid>
 
+                <CheckBox Margin="36,14,36,0" IsChecked="{Binding Path=PartialFfuDownload, Mode=TwoWay}">
+                    <TextBlock TextWrapping="Wrap" Text="Only download the part of an FFU-file that unlocking and Mass Storage mode need. That is about 1% of the file. Untick this to get the complete FFU-file, which you need to flash the stock ROM." />
+                </CheckBox>
+
                 <TextBlock Margin="36,12,36,0" TextWrapping="Wrap" Text="{Binding Path=SearchStatusText}" Visibility="{Binding Path=SearchStatusText, Converter={StaticResource ObjectToVisibilityConverter}}"/>
 
                 <TextBlock Margin="36,30,36,6">Search results:</TextBlock>

@@ -491,6 +491,9 @@ namespace WPinternals
             IsSwitchingInterface = true; // Prevents that a device is forced to Flash mode on this screen which is meant for flashing
             try
             {
+                // Refuse before the phone is touched
+                PartialFfu.ThrowIfPartial(FFUPath);
+
                 await SwitchModeViewModel.SwitchToWithProgress(PhoneNotifier, PhoneInterfaces.Lumia_Flash,
                     (msg, sub) =>
                         ActivateSubContext(new BusyViewModel(msg, sub)));
