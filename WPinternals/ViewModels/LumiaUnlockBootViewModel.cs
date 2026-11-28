@@ -189,6 +189,19 @@ namespace WPinternals
 
                                     FlashInfo = FlashModel.ReadPhoneInfo();
                                     infoFailed = FlashModel.LastCommunicationFailed;
+
+                                    // Asked last, so that a phone that does not answer cannot disturb the reads above.
+                                    // For now the answer is only logged, to learn which flash apps report it.
+                                    bool? Encrypted = FlashModel.ReadBitlockerState();
+                                    if (FlashModel.LastCommunicationFailed)
+                                    {
+                                        LogFile.Log("Device encryption: the phone did not answer the question", LogType.FileAndConsole);
+                                        FlashModel.ResetDevice();
+                                    }
+                                    else
+                                    {
+                                        LogFile.Log("Device encryption: " + (Encrypted == null ? "not reported by this phone" : (Encrypted.Value ? "On" : "Off")), LogType.FileAndConsole);
+                                    }
                                 }
                                 finally
                                 {

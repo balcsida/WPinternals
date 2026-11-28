@@ -413,6 +413,14 @@ namespace WPinternals.Models.UEFIApps.Flash
             return Result;
         }
 
+        // "BITL" is a read param of the newer flash protocol (UFP): one byte, 1 when the storage is encrypted with BitLocker.
+        // It is not known which versions of the Lumia flash app answer it. Null means that this phone did not report it.
+        public bool? ReadBitlockerState()
+        {
+            byte[] Bytes = ReadParam("BITL");
+            return ((Bytes == null) || (Bytes.Length == 0)) ? null : Bytes[0] == 1;
+        }
+
         public string ReadStringParam(string Param)
         {
             byte[] Bytes = ReadParam(Param);
