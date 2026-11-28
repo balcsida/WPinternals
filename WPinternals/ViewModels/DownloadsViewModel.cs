@@ -341,6 +341,7 @@ namespace WPinternals
             if (webReq is HttpWebRequest req)
             {
                 req.Method = "HEAD";
+                req.UserAgent = LumiaDbModel.UserAgent;
                 req.ServicePoint.ConnectionLimit = 10;
                 using (WebResponse resp = req.GetResponse())
                 {
@@ -393,7 +394,14 @@ namespace WPinternals
         // Looks the phone up in the LumiaDB catalog. Call this on a worker thread: the first call downloads the catalog.
         private List<FoundFile> FindFiles(out string Status)
         {
+            return FindFiles(out Status, out _);
+        }
+
+        // IsOtherVariant: LumiaDB has no FFU for the product code, and the FFUs of the other variants of the phone type are given instead
+        private List<FoundFile> FindFiles(out string Status, out bool IsOtherVariant)
+        {
             Status = null;
+            IsOtherVariant = false;
             List<FoundFile> Found = [];
 
             ProductType = LumiaDbModel.NormalizeProductType(ProductType);
@@ -410,16 +418,27 @@ namespace WPinternals
                 return Found;
             }
 
-            foreach (LumiaDbFirmware Firmware in LumiaDbModel.FindFirmwares(Device, ProductCode))
+            List<LumiaDbFirmware> Firmwares = LumiaDbModel.FindFirmwares(Device, ProductCode);
+            if ((Firmwares.Count == 0) && !string.IsNullOrWhiteSpace(ProductCode))
+            {
+                Firmwares = LumiaDbModel.FindFallbackFirmwares(Device);
+                IsOtherVariant = Firmwares.Count > 0;
+            }
+
+            foreach (LumiaDbFirmware Firmware in Firmwares)
             {
                 // The OS text reads like "Windows Phone 8.1 Update 2 - 8.10.15148". The version at the end is enough here.
                 string OS = Firmware.OS == null ? null : Firmware.OS[(Firmware.OS.LastIndexOf(" - ") + 1)..].TrimStart('-', ' ');
                 Found.Add(new FoundFile { Kind = FoundKind.Ffu, Name = Firmware.FfuFileName + (OS == null ? "" : "  (" + OS + ")"), URL = LumiaDbModel.GetFfuUrl(Device, Firmware) });
             }
 
-            if (Found.Count == 0 && !string.IsNullOrWhiteSpace(ProductCode))
+            if (IsOtherVariant)
             {
-                Status = "LumiaDB has no FFU for product code " + ProductCode.Trim() + ". Clear the product code to see every FFU for " + ProductType + ".";
+                Status = "LumiaDB has no FFU for product code " + ProductCode.Trim() + ". These are the FFUs of the other variants of " + ProductType + ", the most general one first.";
+            }
+            else if (Found.Count == 0)
+            {
+                Status = "LumiaDB has no FFU for " + ProductType + ".";
             }
 
             string EmergencyUrl = LumiaDbModel.GetEmergencyUrl(Device);
@@ -517,13 +536,17 @@ namespace WPinternals
 
                 try
                 {
-                    List<FoundFile> Found = FindFiles(out Status);
+                    List<FoundFile> Found = FindFiles(out Status, out bool IsOtherVariant);
                     bool HasProductCode = !string.IsNullOrWhiteSpace(ProductCode);
 
                     Wanted.AddRange(Found.Where(f => f.Kind == FoundKind.Emergency));
                     if (HasProductCode)
                     {
                         Wanted.AddRange(Found.Where(f => f.Kind == FoundKind.Ffu).Take(1));
+                        if (IsOtherVariant)
+                        {
+                            Status = "LumiaDB has no FFU for product code " + ProductCode.Trim() + ". The FFU of another variant of " + ProductType + " is downloaded instead: " + Found.First(f => f.Kind == FoundKind.Ffu).Name;
+                        }
                     }
                     else if (Found.Any(f => f.Kind == FoundKind.Ffu))
                     {

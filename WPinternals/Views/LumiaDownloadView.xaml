@@ -130,7 +130,7 @@ DEALINGS IN THE SOFTWARE.
                             <Run Text="Model" FontSize="18" FontWeight="Bold" Foreground="#FF3753A6" />
                             <LineBreak/>
                             <LineBreak/>
-                            <Run Text="The files come from LumiaDB (lumiadb.com), a community archive of the Lumia firmware that Microsoft no longer hosts. When you choose &quot;Download all&quot;, Windows Phone Internals will download the newest FFU-file for the productcode and the emergency-files for your phone, and add them to the repository. Use &quot;Search&quot; to choose another FFU-file yourself." />
+                            <Run Text="Files provided by LumiaDB (lumiadb.com), a community archive of the Lumia firmware that Microsoft no longer hosts. When you choose &quot;Download all&quot;, Windows Phone Internals will download the newest FFU-file for the productcode and the emergency-files for your phone, and add them to the repository. Use &quot;Search&quot; to choose another FFU-file yourself." />
                             <LineBreak/>
                             <LineBreak/>
                             <Run Text="When you connect your phone, the search criteria will be detected automatically. For some older Lumia models this may not work when the phone is in Flash mode. To get the exact search criteria, you need to switch the phone to Normal mode first." />

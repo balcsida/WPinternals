@@ -31,6 +31,7 @@ namespace WPinternals.Models.Lumia.LumiaDB
         internal RemoteFile(string Url)
         {
             this.Url = Url;
+            LumiaDbModel.SetUserAgent(Client);
 
             using CancellationTokenSource Limit = new(RequestTimeout);
             using HttpRequestMessage Request = new(HttpMethod.Head, Url);

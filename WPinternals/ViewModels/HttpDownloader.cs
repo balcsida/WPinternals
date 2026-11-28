@@ -155,6 +155,7 @@ namespace WPinternals
                 Timeout = TimeSpan.FromSeconds(10)
             };
             _hc.DefaultRequestHeaders.Connection.Add("keep-alive");
+            WPinternals.Models.Lumia.LumiaDB.LumiaDbModel.SetUserAgent(_hc);
 
             DownloadThreads = downloadThreads;
             DownloadFolderPath = downloadFolderPath;

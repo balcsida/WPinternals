@@ -34,6 +34,20 @@ namespace WPinternals.Models.Lumia.LumiaDB
         internal const string CatalogUrl = "https://lumiadb.com/database.json";
         internal const string DownloadUrl = "https://api.lumiadb.com/";
 
+        // A faster host with a few of the images. The maintainer of LumiaDB asked to take the donor image for the unlock from
+        // here, and to keep the other host as the fallback for when this one is gone or moved.
+        internal const string MirrorUrl = "https://mirror2.lumiadb.com/lumiadbmirror/";
+
+        // The maintainer of LumiaDB asked for a User-Agent of this form, to tell the requests of this app from those of browsers
+        internal const string ProjectUrl = "https://github.com/balcsida/WPinternals";
+        internal static readonly string UserAgent = "WPInternals/" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0") + " (+" + ProjectUrl + ")";
+
+        internal static void SetUserAgent(HttpClient Client)
+        {
+            Client.DefaultRequestHeaders.UserAgent.Clear();
+            Client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        }
+
         private static readonly object CatalogLock = new();
         private static List<LumiaDbDevice> Catalog;
 
@@ -45,7 +59,7 @@ namespace WPinternals.Models.Lumia.LumiaDB
                 if (Catalog == null)
                 {
                     using HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(60) };
-                    Client.DefaultRequestHeaders.UserAgent.ParseAdd("WPinternals");
+                    SetUserAgent(Client);
                     Catalog = ParseCatalog(Client.GetStringAsync(CatalogUrl).GetAwaiter().GetResult());
                 }
 
@@ -137,9 +151,37 @@ namespace WPinternals.Models.Lumia.LumiaDB
                 .ToList();
         }
 
+        // For a product code that LumiaDB has no FFU for: the FFUs of the other variants of the same phone type.
+        // The maintainer of LumiaDB asked for this instead of an error, with the global or a country variant first.
+        internal static List<LumiaDbFirmware> FindFallbackFirmwares(LumiaDbDevice Device)
+        {
+            return Device.Firmwares
+                .Where(f => f.FfuFileName != null && f.Notification == null)
+                .GroupBy(f => f.FfuFileName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderBy(GetVariantRank).First())
+                .OrderBy(GetVariantRank)
+                .ThenByDescending(f => f.Firmware, FirmwareComparer.Instance)
+                .ToList();
+        }
+
+        // Package titles read like "RM-1077 GLOBAL SWAP", "RM-1085 VAR EURO 3B CV BLACK" (CV is a country variant)
+        // or "RM-1085 VAR EURO DE VODAFONE SL BLACK" (an operator variant).
+        private static int GetVariantRank(LumiaDbFirmware Firmware)
+        {
+            string Title = Firmware.PackageTitle ?? "";
+            return Regex.IsMatch(Title, @"\bGLOBAL\b", RegexOptions.IgnoreCase) ? 0
+                : Regex.IsMatch(Title, @"\bCV\b", RegexOptions.IgnoreCase) ? 1
+                : 2;
+        }
+
         internal static string GetFfuUrl(LumiaDbDevice Device, LumiaDbFirmware Firmware)
         {
             return DownloadUrl + Uri.EscapeDataString(Device.HardwareModel) + "/" + Uri.EscapeDataString(Firmware.FfuFileName);
+        }
+
+        internal static string GetMirrorFfuUrl(LumiaDbFirmware Firmware)
+        {
+            return MirrorUrl + Uri.EscapeDataString(Firmware.FfuFileName);
         }
 
         // Emergency files come as one zip per product type.
