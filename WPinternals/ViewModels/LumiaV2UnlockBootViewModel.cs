@@ -523,9 +523,14 @@ namespace WPinternals
             // The newer method sends an FFU that is made on the spot, with the V2 payload command and as much data per payload as the
             // write buffer of the phone takes. An older flash app stops answering on that, so it gets the older method.
             // A phone that did not answer the newer method once in this run is not asked again. Every try costs a timeout and a reset by hand.
-            if (UseOlderExploit || !ClearFlashingStatusAtEnd || IsOlderFlashApp(Info) || NewerFlashMethodFailedFor.Contains(Info.PlatformID ?? ""))
+            if (UseOlderExploit || !ClearFlashingStatusAtEnd)
             {
                 await LumiaV2CustomFlashInternal(Notifier, FFUPath, PerformFullFlashFirst, SkipWrite, FlashParts, DoResetFirst, ClearFlashingStatusAtEnd, CheckSectorAlignment, ShowProgress, Experimental, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure, ProgrammerPath);
+            }
+            else if (IsOlderFlashApp(Info) || NewerFlashMethodFailedFor.Contains(Info.PlatformID ?? ""))
+            {
+                await LumiaV2CustomFlashInternal(Notifier, FFUPath, PerformFullFlashFirst, SkipWrite, FlashParts, DoResetFirst, ClearFlashingStatusAtEnd, CheckSectorAlignment, ShowProgress, Experimental, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure, ProgrammerPath);
+                await WaitForRestartAfterFlash(Notifier);
             }
             else
             {
@@ -541,11 +546,38 @@ namespace WPinternals
                     _ = NewerFlashMethodFailedFor.Add(Info.PlatformID ?? "");
                     await RestartStalledFlashApp(Notifier, SetWorkingStatus ?? ((m, s, v, a, st) => { }));
                     await LumiaV2CustomFlashInternal(Notifier, FFUPath, PerformFullFlashFirst, SkipWrite, FlashParts, true, ClearFlashingStatusAtEnd, CheckSectorAlignment, ShowProgress, Experimental, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure, ProgrammerPath);
+                    await WaitForRestartAfterFlash(Notifier);
                 }
             }
         }
 
         private static readonly HashSet<string> NewerFlashMethodFailedFor = [];
+
+        // The newer flash method returns when the phone has left for the restart at its end. The older method returns right after it
+        // asked for that restart, while the phone still looks connected in Flash mode. The code that runs after the newer method counts
+        // on the phone being gone: the bootloader unlock went straight on and sent the switch to Mass Storage mode to a phone that was
+        // already restarting. So where the older method stands in for the newer one, this waits for the phone to leave as well.
+        private static async Task WaitForRestartAfterFlash(PhoneNotifierViewModel Notifier)
+        {
+            IDisposable Leaving = Notifier.CurrentModel;
+            if (Leaving == null)
+            {
+                return;
+            }
+
+            // Polled, because the phone can be gone before anything listens for its removal
+            System.Diagnostics.Stopwatch Waited = System.Diagnostics.Stopwatch.StartNew();
+            while (ReferenceEquals(Notifier.CurrentModel, Leaving))
+            {
+                if (Waited.Elapsed > TimeSpan.FromSeconds(15))
+                {
+                    LogFile.Log("The phone did not leave for a restart after the flash", LogType.FileOnly);
+                    return;
+                }
+
+                await Task.Delay(50);
+            }
+        }
 
         // A Lumia 930 (flash app 2.59, flash protocol 2.34) only takes a few chunks with the V2 payload command. A flash of 128 chunks
         // stopped at about 70 chunks, with one chunk per payload as well as with all of them in one payload, and the phone did not
