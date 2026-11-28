@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -32,6 +33,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Data;
+using System.Windows.Threading;
 using WPinternals.Config;
 using WPinternals.HelperClasses;
 using WPinternals.Models.Lumia.LumiaDB;
@@ -44,6 +46,7 @@ namespace WPinternals
     internal class DownloadsViewModel : ContextViewModel
     {
         private readonly PhoneNotifierViewModel Notifier;
+        private readonly DispatcherTimer SpeedTimer;
         private bool IsSearching = false;
 
         internal DownloadsViewModel(PhoneNotifierViewModel Notifier)
@@ -57,6 +60,12 @@ namespace WPinternals
 
             DownloadFolder = (string)Key.GetValue("DownloadFolder", @"C:\ProgramData\WPinternals\Repository");
             Key.Close();
+
+            // Without this timer the speed and the time left of a download stay at zero.
+            // It ticks on the UI thread, which is also where the download list changes.
+            SpeedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            SpeedTimer.Tick += (s, e) => UpdateDownloadSpeeds();
+            SpeedTimer.Start();
 
             AddFFUCommand = new DelegateCommand(() =>
             {
@@ -236,26 +245,11 @@ namespace WPinternals
             }
         }
 
-        internal static void TimerCallback(object State)
+        private void UpdateDownloadSpeeds()
         {
-            foreach (DownloadEntry Entry in App.DownloadManager.DownloadList)
+            foreach (DownloadEntry Entry in DownloadList)
             {
-                if (Entry.SpeedIndex >= 0)
-                {
-                    int ArrayIndex = (int)(Entry.SpeedIndex % 10);
-                    Entry.Speeds[ArrayIndex] = Entry.BytesReceived - Entry.LastBytesReceived;
-                    int Count = (int)((Entry.SpeedIndex + 1) > 10 ? 10 : (Entry.SpeedIndex + 1));
-                    long Sum = 0;
-                    for (int i = 0; i < Count; i++)
-                    {
-                        Sum += Entry.Speeds[i];
-                    }
-
-                    Entry.Speed = Sum / Count;
-                    Entry.TimeLeft = Entry.Speed < 1000 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds((Entry.Size - Entry.BytesReceived) / Entry.Speed);
-                }
-                Entry.LastBytesReceived = Entry.BytesReceived;
-                Entry.SpeedIndex++;
+                Entry.UpdateSpeed();
             }
         }
 
@@ -822,6 +816,8 @@ namespace WPinternals
         internal long[] Speeds = new long[10];
         internal long LastBytesReceived;
         internal long BytesReceived;
+        private bool ProgressSeen;
+        private readonly Stopwatch SpeedClock = Stopwatch.StartNew();
 
         internal DownloadEntry(string URL, string Folder, string[] URLCollection, Action<string[], object> Callback, object State)
         {
@@ -920,8 +916,54 @@ namespace WPinternals
 
         private void Client_DownloadProgressChanged(HttpClientDownloadProgress e)
         {
-            BytesReceived = e.BytesReceived;
-            Progress = e.ProgressPercentage;
+            // Reports arrive on pool threads and can overtake each other, so only move forward.
+            lock (Speeds)
+            {
+                if (ProgressSeen && (e.BytesReceived < BytesReceived))
+                {
+                    return;
+                }
+
+                BytesReceived = e.BytesReceived;
+                ProgressSeen = true;
+                Progress = e.ProgressPercentage;
+            }
+        }
+
+        // Called once a second. The speed is the average of the last ten samples.
+        internal void UpdateSpeed()
+        {
+            long Received;
+            lock (Speeds)
+            {
+                if (!ProgressSeen)
+                {
+                    return; // Nothing has arrived yet
+                }
+
+                Received = BytesReceived;
+            }
+
+            double Seconds = SpeedClock.Elapsed.TotalSeconds;
+            SpeedClock.Restart();
+
+            // The first sample only sets the starting point. A resumed download starts with what is already on disk, and that is not speed.
+            if ((SpeedIndex >= 0) && (Seconds > 0))
+            {
+                Speeds[SpeedIndex % 10] = (long)((Received - LastBytesReceived) / Seconds);
+                int Count = (int)Math.Min(SpeedIndex + 1, 10);
+                long Sum = 0;
+                for (int i = 0; i < Count; i++)
+                {
+                    Sum += Speeds[i];
+                }
+
+                Speed = Sum / Count;
+                TimeLeft = ((Speed < 1000) || (Size <= Received)) ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds((Size - Received) / Speed);
+            }
+
+            LastBytesReceived = Received;
+            SpeedIndex++;
         }
 
         protected void OnPropertyChanged(string propertyName)
@@ -990,7 +1032,7 @@ namespace WPinternals
             }
         }
 
-        private TimeSpan _TimeLeft;
+        private TimeSpan _TimeLeft = Timeout.InfiniteTimeSpan;
         public TimeSpan TimeLeft
         {
             get
