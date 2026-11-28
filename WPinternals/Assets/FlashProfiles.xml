@@ -26,4 +26,28 @@
     <FfuFirmware>02540.00019.14522.26000</FfuFirmware>
     <Profile>AQAABAAAAAYAAw==</Profile>
   </FlashProfile>
+  <!--
+    Lumia 640 Dual SIM. Fill 0x60000, header 0x80000, image header in the gap, async buffers on the phone.
+    Carried the flashes of a bootloader unlock up to Mass Storage mode, the longest about 129 chunks, and the flashes of a restore.
+    The phone had firmware 02177.00000.15481.38003, the profile FFU was 02166.00000.15103.05001.
+  -->
+  <FlashProfile>
+    <Type>RM-1077</Type>
+    <PlatformID>Nokia.MSM8226.P6204.2.0</PlatformID>
+    <PhoneFirmware>02177.00000.15481.38000</PhoneFirmware>
+    <FfuFirmware>02166.00000.15103.05000</FfuFirmware>
+    <Profile>AQAABgAAAAgAAw==</Profile>
+  </FlashProfile>
+  <!--
+    Lumia 950. Fill 0x20000, header 0x40000, image header in the gap, async buffers on the phone.
+    On this phone only small flashes use the profile: the first stage of the unlock and the switch to Mass Storage mode.
+    The long flashes go through the newer flash method, which needs no profile. The scan needed 11 tries to find it.
+  -->
+  <FlashProfile>
+    <Type>RM-1104</Type>
+    <PlatformID>Microsoft.MSM8992.P6218.1.0</PlatformID>
+    <PhoneFirmware>01078.00053.16236.35000</PhoneFirmware>
+    <FfuFirmware>01078.00053.16236.35000</FfuFirmware>
+    <Profile>AQAAAgAAAAQAAw==</Profile>
+  </FlashProfile>
 </FlashProfiles>
