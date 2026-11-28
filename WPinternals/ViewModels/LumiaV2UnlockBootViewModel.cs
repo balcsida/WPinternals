@@ -520,14 +520,74 @@ namespace WPinternals
                 }
             }
 
-            if (UseOlderExploit || !ClearFlashingStatusAtEnd)
+            // The newer method sends an FFU that is made on the spot, with the V2 payload command and as much data per payload as the
+            // write buffer of the phone takes. An older flash app stops answering on that, so it gets the older method.
+            // A phone that did not answer the newer method once in this run is not asked again. Every try costs a timeout and a reset by hand.
+            if (UseOlderExploit || !ClearFlashingStatusAtEnd || IsOlderFlashApp(Info) || NewerFlashMethodFailedFor.Contains(Info.PlatformID ?? ""))
             {
                 await LumiaV2CustomFlashInternal(Notifier, FFUPath, PerformFullFlashFirst, SkipWrite, FlashParts, DoResetFirst, ClearFlashingStatusAtEnd, CheckSectorAlignment, ShowProgress, Experimental, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure, ProgrammerPath);
             }
             else
             {
-                await LumiaV3FlashRomViewModel.LumiaV3CustomFlash(Notifier, FlashParts, CheckSectorAlignment, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure);
+                try
+                {
+                    await LumiaV3FlashRomViewModel.LumiaV3CustomFlash(Notifier, FlashParts, CheckSectorAlignment, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure);
+                }
+                catch (FlashNotAnsweredException)
+                {
+                    // The flash app is usually stuck now, and it has to be started fresh before the older method can run.
+                    // The older method writes everything again, so it does not matter how far the newer one got.
+                    LogFile.Log("Restarting the phone to use the older flash method.", LogType.FileAndConsole);
+                    _ = NewerFlashMethodFailedFor.Add(Info.PlatformID ?? "");
+                    await RestartStalledFlashApp(Notifier, SetWorkingStatus ?? ((m, s, v, a, st) => { }));
+                    await LumiaV2CustomFlashInternal(Notifier, FFUPath, PerformFullFlashFirst, SkipWrite, FlashParts, true, ClearFlashingStatusAtEnd, CheckSectorAlignment, ShowProgress, Experimental, SetWorkingStatus, UpdateWorkingStatus, ExitSuccess, ExitFailure, ProgrammerPath);
+                }
             }
+        }
+
+        private static readonly HashSet<string> NewerFlashMethodFailedFor = [];
+
+        // A Lumia 930 (flash app 2.59, flash protocol 2.34) only takes a few chunks with the V2 payload command. A flash of 128 chunks
+        // stopped at about 70 chunks, with one chunk per payload as well as with all of them in one payload, and the phone did not
+        // answer anything until it was reset by hand. With the V1 payload command and one chunk per payload the same flash goes through.
+        // That is how every chunk was sent before payloads were sent in bulk. Bulk works on a Lumia 950 (flash protocol 2.41).
+        // What is in between is not known, so everything older than the Lumia 950 counts as older.
+        internal static bool IsOlderFlashApp(LumiaFlashAppPhoneInfo Info)
+        {
+            return (Info.FlashAppProtocolVersionMajor < 2) || ((Info.FlashAppProtocolVersionMajor == 2) && (Info.FlashAppProtocolVersionMinor < 41));
+        }
+
+        // Gets a flash app that stopped answering back to a fresh start in Flash mode.
+        private static async Task RestartStalledFlashApp(PhoneNotifierViewModel Notifier, SetWorkingStatus SetWorkingStatus)
+        {
+            IDisposable Stalled = Notifier.CurrentModel;
+            if (Stalled is LumiaFlashAppModel StalledModel)
+            {
+                StalledModel.SetTransferTimeout(NokiaPhoneModel.FastProbeTimeoutMs);
+                StalledModel.ResetDevice();
+                StalledModel.ResetPhone();
+            }
+
+            bool TimedOut = false;
+            try
+            {
+                await Notifier.WaitForArrival().TimeoutAfter(TimeSpan.FromSeconds(20));
+            }
+            catch (TimeoutException)
+            {
+                TimedOut = true;
+            }
+
+            if (TimedOut && ReferenceEquals(Notifier.CurrentModel, Stalled))
+            {
+                LogFile.Log("The phone is not responding. Waiting for a manual reset of the phone...", LogType.FileAndConsole);
+                SetWorkingStatus("You need to manually reset your phone now!", "The phone is not responding. To continue, the phone needs to be rebooted. Keep the phone connected to the PC. The sequence will resume automatically.", null, false, WPinternalsStatus.WaitingForManualReset);
+                await Notifier.WaitForRemoval();
+                SetWorkingStatus("Rebooting phone...");
+                await Notifier.WaitForArrival();
+            }
+
+            await SwitchModeViewModel.SwitchTo(Notifier, PhoneInterfaces.Lumia_Flash);
         }
 
         // Magic!
@@ -1282,7 +1342,10 @@ namespace WPinternals
                         // Send custom payload
                         Step = 3;
                         Int32 payloadCount = 0;
-                        byte[] payloadBuffer = new byte[FlashInfo.WriteBufferSize];
+
+                        // An older flash app gets one chunk per payload, sent with the V1 command. See IsOlderFlashApp.
+                        UInt32 MaxPayloadSize = IsOlderFlashApp(FlashInfo) ? (UInt32)FFU.ChunkSize : FlashInfo.WriteBufferSize;
+                        byte[] payloadBuffer = new byte[MaxPayloadSize];
                         bool sendPayload = false;
                         for (Int32 i = FlashInProgress ? 0 : -1; i < FlashingPhasePayloadCount; i++)
                         {
@@ -1320,7 +1383,7 @@ namespace WPinternals
 
                                 FlashingPayload payload = payloads[FlashingPhaseStartPayloadIndex + i];
 
-                                if (payloadCount == ((FlashInfo.WriteBufferSize / FFU.ChunkSize) - 1))
+                                if (payloadCount == ((MaxPayloadSize / FFU.ChunkSize) - 1))
                                 {
                                     sendPayload = true;
                                 }
@@ -1395,11 +1458,19 @@ namespace WPinternals
 
                             if (i != -1 && sendPayload)
                             {
-                                // This fails when sending multiple chunks per payload with 0x1003: Hash mismatch
-                                ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV2(payloadBuffer, ShowProgress ? (Int32)((FlashingPhaseStartPayloadIndex + i + 1) * 100 / payloads.Length) : 0);
+                                if (IsOlderFlashApp(FlashInfo) && (payloadBuffer.Length == FFU.ChunkSize))
+                                {
+                                    // The way every chunk was sent before payloads were sent in bulk
+                                    ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV1(payloadBuffer, ShowProgress ? (Int32)((FlashingPhaseStartPayloadIndex + i + 1) * 100 / payloads.Length) : 0);
+                                }
+                                else
+                                {
+                                    // This fails when sending multiple chunks per payload with 0x1003: Hash mismatch
+                                    ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV2(payloadBuffer, ShowProgress ? (Int32)((FlashingPhaseStartPayloadIndex + i + 1) * 100 / payloads.Length) : 0);
+                                }
                                 sendPayload = false;
                                 payloadCount = 0;
-                                payloadBuffer = new byte[FlashInfo.WriteBufferSize];
+                                payloadBuffer = new byte[MaxPayloadSize];
                             }
 
                             DestinationChunkIndex++;

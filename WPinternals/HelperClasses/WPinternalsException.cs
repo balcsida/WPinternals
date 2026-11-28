@@ -40,4 +40,10 @@ namespace WPinternals.HelperClasses
 
         internal WPinternalsException(string Message, string SubMessage, Exception InnerException) : base(Message, InnerException) { this.SubMessage = SubMessage; }
     }
+
+    // The phone stopped answering while a flash was sent to it.
+    internal class FlashNotAnsweredException : WPinternalsException
+    {
+        internal FlashNotAnsweredException(Exception InnerException) : base("The phone stopped answering during the flash", null, InnerException) { }
+    }
 }

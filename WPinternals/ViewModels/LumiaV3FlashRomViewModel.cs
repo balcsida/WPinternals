@@ -442,7 +442,17 @@ namespace WPinternals
                 LogFile.Log("Flash in progress...", LogType.ConsoleOnly);
                 SetWorkingStatus("Flashing...", null, (UInt64?)payloads.Length, Status: WPinternalsStatus.Flashing);
 
-                ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuHeaderV1(FfuHeader, Options);
+                try
+                {
+                    ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuHeaderV1(FfuHeader, Options);
+                }
+                catch (Exception HeaderException)
+                {
+                    // Nothing has been written yet, so the caller can still use the older method.
+                    LogFile.Log("The phone did not answer the header of the flash", LogType.FileAndConsole);
+                    LogFile.LogException(HeaderException, LogType.FileOnly);
+                    throw new FlashNotAnsweredException(HeaderException);
+                }
 
                 UInt64 counter = 0;
                 Int32 numberOfPayloadsToSendAtOnce = 1;
@@ -482,13 +492,23 @@ namespace WPinternals
                         counter++;
                     }
 
-                    if ((Info.SecureFfuSupportedProtocolMask & (ushort)FfuProtocol.ProtocolSyncV2) != 0)
+                    try
                     {
-                        ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV2(payloadBuffer, Int32.Parse((counter * 100 / (UInt64)payloads.Length).ToString()));
+                        if ((Info.SecureFfuSupportedProtocolMask & (ushort)FfuProtocol.ProtocolSyncV2) != 0)
+                        {
+                            ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV2(payloadBuffer, Int32.Parse((counter * 100 / (UInt64)payloads.Length).ToString()));
+                        }
+                        else
+                        {
+                            ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV1(payloadBuffer, Int32.Parse((counter * 100 / (UInt64)payloads.Length).ToString()));
+                        }
                     }
-                    else
+                    catch (Exception PayloadException)
                     {
-                        ((LumiaFlashAppModel)Notifier.CurrentModel).SendFfuPayloadV1(payloadBuffer, Int32.Parse((counter * 100 / (UInt64)payloads.Length).ToString()));
+                        // The older method writes the same data to the same place, so the caller can still use it.
+                        LogFile.Log("The phone stopped answering at chunk " + counter + " of " + payloads.Length + " of the flash", LogType.FileAndConsole);
+                        LogFile.LogException(PayloadException, LogType.FileOnly);
+                        throw new FlashNotAnsweredException(PayloadException);
                     }
 
                     UpdateWorkingStatus(ProgressText, null, counter, WPinternalsStatus.Flashing);
@@ -499,6 +519,10 @@ namespace WPinternals
                 await Notifier.WaitForRemoval();
 
                 ExitSuccess("Flash succeeded!", null);
+            }
+            catch (FlashNotAnsweredException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
