@@ -643,7 +643,7 @@ namespace WPinternals
 
             if (FFUPath == null)
             {
-                throw new WPinternalsException("No valid profile FFU found in repository", "You can download necessary files in the &quot;Download&quot; section");
+                throw new WPinternalsException("No valid profile FFU found in repository", "Windows Phone Internals needs an FFU-file for this phone model before it can write to the phone. Go to the \"Download\" section to download one, or to add one you already have.");
             }
 
             FFU FFU = new(FFUPath);

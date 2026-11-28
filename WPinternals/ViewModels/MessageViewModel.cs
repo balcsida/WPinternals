@@ -43,6 +43,13 @@ namespace WPinternals
             this.Message = Message;
         }
 
+        // Shows the hint that comes with the error, if it has one.
+        internal MessageViewModel(Exception Ex, Action OkAction = null, Action CancelAction = null)
+            : this(Ex.Message, OkAction, CancelAction)
+        {
+            SubMessage = (Ex as WPinternalsException)?.SubMessage;
+        }
+
         private string _Message = null;
         public string Message
         {

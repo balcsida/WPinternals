@@ -89,7 +89,7 @@ namespace WPinternals
             }
             catch (Exception Ex)
             {
-                ActivateSubContext(new MessageViewModel(Ex.Message, () =>
+                ActivateSubContext(new MessageViewModel(Ex, () =>
                 {
                     Callback();
                     ActivateSubContext(null);

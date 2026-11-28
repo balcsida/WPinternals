@@ -37,7 +37,7 @@ using WPinternals.Models.UEFIApps.PhoneInfo;
 namespace WPinternals
 {
     internal delegate void ModeSwitchProgressHandler(string Message, string SubMessage);
-    internal delegate void ModeSwitchErrorHandler(string Message);
+    internal delegate void ModeSwitchErrorHandler(string Message, string SubMessage = null);
     internal delegate void ModeSwitchSuccessHandler(IDisposable NewModel, PhoneInterfaces NewInterface);
 
     internal class SwitchModeViewModel : ContextViewModel
@@ -163,16 +163,16 @@ namespace WPinternals
             }
         }
 
-        private void ModeSwitchErrorWrapper(string Message)
+        private void ModeSwitchErrorWrapper(string Message, string SubMessage = null)
         {
             IsSwitching = false;
             if ((UIContext == null) || (SynchronizationContext.Current == UIContext))
             {
-                ModeSwitchError(Message);
+                ModeSwitchError(Message, SubMessage);
             }
             else
             {
-                UIContext.Post(s => ModeSwitchError(Message), null);
+                UIContext.Post(s => ModeSwitchError(Message, SubMessage), null);
             }
         }
 
@@ -784,7 +784,7 @@ namespace WPinternals
                         catch (Exception Ex)
                         {
                             LogFile.LogException(Ex);
-                            ModeSwitchErrorWrapper(Ex.Message);
+                            ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                         }
 
                         LogFile.EndAction("SwitchToLabelMode");
@@ -877,7 +877,7 @@ namespace WPinternals
                         catch (Exception Ex)
                         {
                             LogFile.LogException(Ex);
-                            ModeSwitchErrorWrapper(Ex.Message);
+                            ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                         }
 
                         LogFile.EndAction("SwitchToLabelMode");
@@ -933,7 +933,7 @@ namespace WPinternals
                 catch (Exception Ex)
                 {
                     LogFile.LogException(Ex);
-                    ModeSwitchErrorWrapper(Ex.Message);
+                    ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                 }
             });
         }
@@ -1196,7 +1196,7 @@ namespace WPinternals
                     catch (Exception Ex)
                     {
                         LogFile.LogException(Ex);
-                        ModeSwitchErrorWrapper(Ex.Message);
+                        ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                     }
 
                     LogFile.EndAction("SwitchToMassStorageMode");
@@ -1423,7 +1423,7 @@ namespace WPinternals
                     catch (Exception Ex)
                     {
                         LogFile.LogException(Ex);
-                        ModeSwitchErrorWrapper(Ex.Message);
+                        ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                     }
 
                     LogFile.EndAction("SwitchToMassStorageMode");
@@ -1624,7 +1624,7 @@ namespace WPinternals
                     catch (Exception Ex)
                     {
                         LogFile.LogException(Ex);
-                        ModeSwitchErrorWrapper(Ex.Message);
+                        ModeSwitchErrorWrapper(Ex.Message, (Ex as WPinternalsException)?.SubMessage);
                     }
 
                     LogFile.EndAction("SwitchToMassStorageMode");
@@ -1650,6 +1650,7 @@ namespace WPinternals
 
             IDisposable Result = null;
             string LocalErrorMessage = null;
+            string LocalErrorSubMessage = null;
 
             AsyncAutoResetEvent Event = new(false);
 
@@ -1657,9 +1658,10 @@ namespace WPinternals
                 Notifier,
                 TargetMode,
                 ModeSwitchProgress,
-                (string ErrorMessage) =>
+                (string ErrorMessage, string ErrorSubMessage) =>
                     {
                         LocalErrorMessage = ErrorMessage;
+                        LocalErrorSubMessage = ErrorSubMessage;
                         Event.Set();
                     },
                 (IDisposable NewModel, PhoneInterfaces NewInterface) =>
@@ -1673,7 +1675,7 @@ namespace WPinternals
 
             if (LocalErrorMessage != null)
             {
-                throw new WPinternalsException(LocalErrorMessage);
+                throw new WPinternalsException(LocalErrorMessage, LocalErrorSubMessage);
             }
 
             return Result;
@@ -1688,6 +1690,7 @@ namespace WPinternals
 
             IDisposable Result = null;
             string LocalErrorMessage = null;
+            string LocalErrorSubMessage = null;
 
             AsyncAutoResetEvent Event = new(false);
 
@@ -1695,9 +1698,10 @@ namespace WPinternals
                 Notifier,
                 TargetMode,
                 null,
-                (string ErrorMessage) =>
+                (string ErrorMessage, string ErrorSubMessage) =>
                 {
                     LocalErrorMessage = ErrorMessage;
+                    LocalErrorSubMessage = ErrorSubMessage;
                     Event.Set();
                 },
                 (IDisposable NewModel, PhoneInterfaces NewInterface) =>
@@ -1711,7 +1715,7 @@ namespace WPinternals
 
             if (LocalErrorMessage != null)
             {
-                throw new WPinternalsException(LocalErrorMessage);
+                throw new WPinternalsException(LocalErrorMessage, LocalErrorSubMessage);
             }
 
             return Result;

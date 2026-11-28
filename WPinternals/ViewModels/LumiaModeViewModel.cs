@@ -136,7 +136,7 @@ namespace WPinternals
             catch (Exception Ex)
             {
                 IsSwitchingInterface = false;
-                ActivateSubContext(new MessageViewModel(Ex.Message, () =>
+                ActivateSubContext(new MessageViewModel(Ex, () =>
                 {
                     Callback();
                     Refresh();

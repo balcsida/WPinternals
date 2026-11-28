@@ -75,7 +75,7 @@ namespace WPinternals
             }
             catch (Exception Ex)
             {
-                ActivateSubContext(new MessageViewModel(Ex.Message, Callback));
+                ActivateSubContext(new MessageViewModel(Ex, Callback));
             }
         }
 
@@ -201,7 +201,7 @@ namespace WPinternals
             }
             catch (Exception Ex)
             {
-                ActivateSubContext(new MessageViewModel(Ex.Message, Callback));
+                ActivateSubContext(new MessageViewModel(Ex, Callback));
             }
         }
     }
