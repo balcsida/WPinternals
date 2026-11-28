@@ -27,6 +27,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WPinternals.Config;
 using WPinternals.HelperClasses;
+using WPinternals.Models.Lumia.LumiaDB;
 using WPinternals.Models.Lumia;
 using WPinternals.Models.Lumia.UEFI;
 using WPinternals.Models.Lumia.UEFI.Flash;
@@ -1210,6 +1211,92 @@ namespace WPinternals
                         IsSupportedFfuValid = true;
                     }
                 }
+            }
+        }
+
+        // Looks on LumiaDB for an FFU-image with a supported OS-version and downloads the part of it that is needed.
+        private void FindDonor()
+        {
+            if (IsFindingDonor)
+            {
+                return;
+            }
+
+            IsFindingDonor = true;
+
+            string PatchName = TargetHasNewFlashProtocol ? "SecureBootHack-V2-EFIESP" : "SecureBootHack-V1.1-EFIESP";
+            bool IsSupported(string OsVersion) => App.PatchEngine.PatchDefinitions.First(p => p.Name == PatchName).TargetVersions.Any(v => v.Description == OsVersion);
+            string Folder = App.DownloadManager?.DownloadFolder ?? @"C:\ProgramData\WPinternals\Repository";
+
+            SynchronizationContext UI = SynchronizationContext.Current;
+            void Post(Action Action)
+            {
+                if (UI == null)
+                {
+                    Action();
+                }
+                else
+                {
+                    UI.Post(s => Action(), null);
+                }
+            }
+
+            new Thread(() =>
+            {
+                string Found = null;
+                string Status = null;
+
+                try
+                {
+                    Found = DonorFfuFinder.Find(IsSupported, Folder, Text => Post(() => DonorStatusText = Text));
+                    if (Found == null)
+                    {
+                        Status = "LumiaDB has no FFU-image that can be used. Select an FFU-image with a supported OS-version yourself.";
+                    }
+                }
+                catch (Exception Ex)
+                {
+                    Exception Cause = Ex is AggregateException Aggregate ? Aggregate.Flatten().InnerException : Ex;
+                    LogFile.LogException(Cause, LogType.FileOnly);
+                    Status = "No FFU-image could be downloaded: " + Cause.Message;
+                }
+
+                Post(() =>
+                {
+                    if (Found != null)
+                    {
+                        App.Config.AddFfuToRepository(Found);
+                        SupportedFFUPath = Found;
+                    }
+
+                    DonorStatusText = Status;
+                    IsFindingDonor = false;
+                });
+            }).Start();
+        }
+
+        private bool IsFindingDonor = false;
+
+        private string _DonorStatusText = null;
+        public string DonorStatusText
+        {
+            get
+            {
+                return _DonorStatusText;
+            }
+            set
+            {
+                _DonorStatusText = value;
+                OnPropertyChanged(nameof(DonorStatusText));
+            }
+        }
+
+        private DelegateCommand _FindDonorCommand = null;
+        public DelegateCommand FindDonorCommand
+        {
+            get
+            {
+                return _FindDonorCommand ??= new DelegateCommand(FindDonor);
             }
         }
 

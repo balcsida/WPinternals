@@ -33,6 +33,7 @@ DEALINGS IN THE SOFTWARE.
         <helpers:HexConverter x:Key="HexConverter" />
         <helpers:BooleanConverter x:Key="VisibilityConverter" OnTrue="Visible" OnFalse="Collapsed" OnNull="Collapsed"/>
         <helpers:BooleanConverter x:Key="InverseVisibilityConverter" OnTrue="Collapsed" OnFalse="Visible" OnNull="Collapsed" />
+        <helpers:ObjectToVisibilityConverter x:Key="ObjectToVisibilityConverter" />
     </UserControl.Resources>
     <StackPanel VerticalAlignment="Center">
         <Border BorderThickness="1" BorderBrush="#FFD4D4D4" HorizontalAlignment="Stretch" VerticalAlignment="Center" Padding="25" Margin="0,0,0,0">
@@ -112,6 +113,8 @@ DEALINGS IN THE SOFTWARE.
                             </FlowDocument>
                         </helpers:FlowDocumentScrollViewerNoMouseWheel>
                         <local:FilePicker SelectionText="Select an FFU-image with supported OS-version..." AllowNull="False" Path="{Binding SupportedFFUPath, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                        <TextBlock Margin="0,6,0,0" HorizontalAlignment="Left"><Hyperlink Command="{Binding Path=FindDonorCommand}">Find and download one from LumiaDB...</Hyperlink></TextBlock>
+                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Path=DonorStatusText}" Visibility="{Binding Path=DonorStatusText, Converter={StaticResource ObjectToVisibilityConverter}}"/>
                         <helpers:FlowDocumentScrollViewerNoMouseWheel Grid.Column="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding Path=IsSupportedFfuValid, Converter={StaticResource InverseVisibilityConverter}}">
                             <FlowDocument Loaded="Document_Loaded" FontFamily="Segoe UI" FontSize="12" PagePadding="1" FontWeight="Bold" Foreground="Red">
                                 <helpers:Paragraph TextAlignment="Left">
@@ -179,6 +182,8 @@ DEALINGS IN THE SOFTWARE.
                             </FlowDocument>
                         </helpers:FlowDocumentScrollViewerNoMouseWheel>
                         <local:FilePicker SelectionText="Select an FFU-image with supported OS-version..." AllowNull="False" Path="{Binding SupportedFFUPath, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                        <TextBlock Margin="0,6,0,0" HorizontalAlignment="Left"><Hyperlink Command="{Binding Path=FindDonorCommand}">Find and download one from LumiaDB...</Hyperlink></TextBlock>
+                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Path=DonorStatusText}" Visibility="{Binding Path=DonorStatusText, Converter={StaticResource ObjectToVisibilityConverter}}"/>
                         <helpers:FlowDocumentScrollViewerNoMouseWheel Grid.Column="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding Path=IsSupportedFfuValid, Converter={StaticResource InverseVisibilityConverter}}">
                             <FlowDocument Loaded="Document_Loaded" FontFamily="Segoe UI" FontSize="12" PagePadding="1" FontWeight="Bold" Foreground="Red">
                                 <helpers:Paragraph TextAlignment="Left">
