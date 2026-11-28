@@ -854,7 +854,7 @@ namespace WPinternals
                     continue;
                 }
 
-                if (status.FileStatus == FileStatus.Failed || status.FileStatus == FileStatus.Failed)
+                if (status.FileStatus == FileStatus.Failed || status.FileStatus == FileStatus.Expired)
                 {
                     Client_DownloadFileCompleted(true);
                 }
