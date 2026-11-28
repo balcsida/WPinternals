@@ -154,6 +154,65 @@ namespace WPinternals
                 }
             });
 
+            ExportFlashProfilesCommand = new DelegateCommand(() =>
+            {
+                if (App.Config.FlashProfiles.Count == 0)
+                {
+                    FlashProfileStatusText = "There are no flashing profiles saved on this PC yet. One is saved when the scan before a flash finds it.";
+                    return;
+                }
+
+                SaveFileDialog dlg = new()
+                {
+                    FileName = "WPinternals flashing profiles",
+                    DefaultExt = ".xml",
+                    Filter = "Flashing profiles (.xml)|*.xml"
+                };
+
+                if (dlg.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                try
+                {
+                    FlashProfileStatusText = "Exported " + FlashProfileStore.Count(FlashProfileStore.Export(dlg.FileName)) + " to " + dlg.FileName;
+                }
+                catch (Exception Ex)
+                {
+                    LogFile.LogException(Ex, LogType.FileAndConsole);
+                    FlashProfileStatusText = "Error: The flashing profiles were not exported. " + Ex.Message;
+                }
+            });
+
+            ImportFlashProfilesCommand = new DelegateCommand(() =>
+            {
+                OpenFileDialog dlg = new()
+                {
+                    DefaultExt = ".xml",
+                    Filter = "Flashing profiles (.xml)|*.xml"
+                };
+
+                if (dlg.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                try
+                {
+                    FlashProfileStatusText = FlashProfileStore.Describe(FlashProfileStore.Import(dlg.FileName)) + " " + FlashProfileStore.Totals();
+                }
+                catch (WPinternalsException Ex)
+                {
+                    FlashProfileStatusText = $"Error: {Ex.Message}. {Ex.SubMessage}";
+                }
+                catch (Exception Ex)
+                {
+                    LogFile.LogException(Ex, LogType.FileAndConsole);
+                    FlashProfileStatusText = "Error: The flashing profiles were not imported.";
+                }
+            });
+
             ImportEmergencyCommand = new DelegateCommand(() =>
             {
                 FolderSelectDialog dlg = new()
@@ -188,6 +247,20 @@ namespace WPinternals
                     }
                 });
             });
+        }
+
+        private string _FlashProfileStatusText = FlashProfileStore.Summary();
+        public string FlashProfileStatusText
+        {
+            get
+            {
+                return _FlashProfileStatusText;
+            }
+            set
+            {
+                _FlashProfileStatusText = value;
+                OnPropertyChanged(nameof(FlashProfileStatusText));
+            }
         }
 
         private string _LastEmergencyStatusText = null;
@@ -829,6 +902,8 @@ namespace WPinternals
         public DelegateCommand AddFFUCommand { get; } = null;
         public DelegateCommand AddSecWIMCommand { get; } = null;
         public DelegateCommand ImportEmergencyCommand { get; } = null;
+        public DelegateCommand ExportFlashProfilesCommand { get; } = null;
+        public DelegateCommand ImportFlashProfilesCommand { get; } = null;
     }
 
     internal enum DownloadStatus

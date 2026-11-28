@@ -40,6 +40,10 @@ namespace WPinternals.Config
         [XmlIgnore]
         internal bool AllocateAsyncBuffersOnPhone;
 
+        // Comes with the app. It was not found or imported on this PC.
+        [XmlIgnore]
+        internal bool IsBuiltIn;
+
         [XmlElement(ElementName = "Profile")]
         public string ProfileAsString
         {
@@ -64,7 +68,11 @@ namespace WPinternals.Config
             set
             {
                 byte[] ValueBuffer = Convert.FromBase64String(value);
-                byte Version = ValueBuffer[0];
+                if ((ValueBuffer.Length != 10) || (ValueBuffer[0] != 1))
+                {
+                    throw new FormatException("Unknown flashing profile format");
+                }
+
                 FillSize = ByteOperations.ReadUInt32(ValueBuffer, 1);
                 HeaderSize = ByteOperations.ReadUInt32(ValueBuffer, 5);
                 AssumeImageHeaderFallsInGap = (ValueBuffer[9] & 1) != 0;

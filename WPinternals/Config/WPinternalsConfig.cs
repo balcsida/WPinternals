@@ -67,7 +67,7 @@ namespace WPinternals.Config
 
         internal void SetProfile(string Type, string PlatformID, string ProductCode, string PhoneFirmware, string FfuFirmware, uint FillSize, uint HeaderSize, bool AssumeImageHeaderFallsInGap, bool AllocateAsyncBuffersOnPhone)
         {
-            FlashProfile Profile = GetProfile(PlatformID, PhoneFirmware, FfuFirmware);
+            FlashProfile Profile = FindSavedProfile(PlatformID, PhoneFirmware, FfuFirmware);
             if (Profile == null)
             {
                 Profile = new FlashProfile
@@ -89,9 +89,15 @@ namespace WPinternals.Config
             WriteConfig();
         }
 
+        // A profile that was found or imported on this PC goes before one that comes with the app
         internal FlashProfile GetProfile(string PlatformID, string PhoneFirmware, string FfuFirmware = null)
         {
-            return FlashProfiles.Find(p => string.Equals(p.PlatformID, PlatformID, StringComparison.CurrentCultureIgnoreCase) && string.Equals(p.PhoneFirmware, PhoneFirmware, StringComparison.CurrentCultureIgnoreCase) && (FfuFirmware == null || string.Equals(p.FfuFirmware, FfuFirmware, StringComparison.CurrentCultureIgnoreCase)));
+            return FindSavedProfile(PlatformID, PhoneFirmware, FfuFirmware) ?? FlashProfileStore.FindBuiltIn(PlatformID, PhoneFirmware, FfuFirmware);
+        }
+
+        internal FlashProfile FindSavedProfile(string PlatformID, string PhoneFirmware, string FfuFirmware = null)
+        {
+            return FlashProfiles.Find(p => FlashProfileStore.Matches(p, PlatformID, PhoneFirmware, FfuFirmware));
         }
 
         public List<FlashProfile> FlashProfiles = [];

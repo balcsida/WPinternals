@@ -270,6 +270,26 @@ DEALINGS IN THE SOFTWARE.
                     </FlowDocument>
                 </helpers:FlowDocumentScrollViewerNoMouseWheel>
                 <Button Height="30" Width="Auto" Content="Import emergency files from folder..." Padding="20,5,20,5" HorizontalAlignment="Right" Margin="0,0,36,20" Command="{Binding Path=ImportEmergencyCommand}"/>
+                <helpers:FlowDocumentScrollViewerNoMouseWheel Grid.Column="1" Margin="20,-15,20,0" VerticalScrollBarVisibility="Auto" Visibility="{Binding Path=FlashProfileStatusText, Converter={StaticResource ObjectToVisibilityConverter}}">
+                    <FlowDocument FontFamily="Segoe UI" FontSize="12" Loaded="Document_Loaded" TextAlignment="Left">
+                        <FlowDocument.Resources>
+                            <!-- This style is used to set the margins for all paragraphs in the FlowDocument to 0. -->
+                            <Style TargetType="{x:Type Paragraph}">
+                                <Setter Property="Margin" Value="0"/>
+                            </Style>
+                            <Style TargetType="{x:Type Section}">
+                                <Setter Property="Margin" Value="0"/>
+                            </Style>
+                        </FlowDocument.Resources>
+                        <helpers:Paragraph>
+                            <Run Text="{Binding Path=FlashProfileStatusText}" />
+                        </helpers:Paragraph>
+                    </FlowDocument>
+                </helpers:FlowDocumentScrollViewerNoMouseWheel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,36,20">
+                    <Button Height="30" Width="Auto" Content="Export flashing profiles..." Padding="20,5,20,5" Margin="0,0,10,0" Command="{Binding Path=ExportFlashProfilesCommand}"/>
+                    <Button Height="30" Width="Auto" Content="Import flashing profiles..." Padding="20,5,20,5" Command="{Binding Path=ImportFlashProfilesCommand}"/>
+                </StackPanel>
             </StackPanel>
         </Border>
     </StackPanel>

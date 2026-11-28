@@ -618,6 +618,22 @@ namespace WPinternals
 
                         LogFile.Log(EmergencyFileImporter.Describe(EmergencyFileImporter.ImportFolder(args[2])), LogType.FileAndConsole);
                         break;
+                    case "exportflashingprofiles":
+                        if (args.Length < 3)
+                        {
+                            throw new ArgumentException("Wrong number of arguments. Usage: WPinternals.exe -ExportFlashingProfiles <Path to xml-file>");
+                        }
+
+                        _ = FlashProfileStore.Export(args[2]);
+                        break;
+                    case "importflashingprofiles":
+                        if (args.Length < 3)
+                        {
+                            throw new ArgumentException("Wrong number of arguments. Usage: WPinternals.exe -ImportFlashingProfiles <Path to xml-file>");
+                        }
+
+                        _ = FlashProfileStore.Import(args[2]);
+                        break;
                     case "removeemergency":
                         if (args.Length < 3)
                         {
@@ -1311,6 +1327,8 @@ namespace WPinternals
                         LogFile.Log("WPinternals -RemoveEmergency <EDE file>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -ListRepository", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -FindFlashingProfile <Optional: Profile FFU file>", LogType.ConsoleOnly);
+                        LogFile.Log("WPinternals -ExportFlashingProfiles <Path to xml-file>", LogType.ConsoleOnly);
+                        LogFile.Log("WPinternals -ImportFlashingProfiles <Path to xml-file>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -UnlockBootloader", LogType.ConsoleOnly);
                         LogFile.Log("                <Optional: donor-FFU file with supported version of bootfiles>", LogType.ConsoleOnly);
                         LogFile.Log("WPinternals -FixBootAfterUnlockingBootloader", LogType.ConsoleOnly);

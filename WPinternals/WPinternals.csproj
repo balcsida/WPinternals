@@ -329,6 +329,7 @@
     <EmbeddedResource Include="Assets\PatchDefinitions.xml">
       <SubType>Designer</SubType>
     </EmbeddedResource>
+    <EmbeddedResource Include="Assets\FlashProfiles.xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DiscUtils.BootConfig" Version="0.16.13" />

@@ -1040,7 +1040,7 @@ namespace WPinternals
             {
                 if (ShowProgress)
                 {
-                    LogFile.Log("Flashing profile loaded", LogType.FileAndConsole);
+                    LogFile.Log(Profile.IsBuiltIn ? "Flashing profile loaded (it comes with the app, it was not found on this PC)" : "Flashing profile loaded", LogType.FileAndConsole);
                 }
 
                 CurrentGapFill = Profile.FillSize;
