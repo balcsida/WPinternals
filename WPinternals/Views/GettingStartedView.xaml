@@ -43,11 +43,6 @@ DEALINGS IN THE SOFTWARE.
                             <Run Text=" before proceeding any further." />
                             <LineBreak />
                             <LineBreak />
-                            <Run Text="If you appreciate the countless hours of hacking, research and development I put into creating this tool then consider " />
-                            <Hyperlink NavigateUri="https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&amp;hosted_button_id=VY8N7BCBT9CS4">buying me a beer</Hyperlink>
-                            <Run Text="." />
-                            <LineBreak />
-                            <LineBreak />
                             <Run Text="This section explains some basic information about using this tool. I suggest you take a few minutes and read this section thoroughly to help avoid problems and surprises. However please remember that any damage caused to a device during the use of this tool is your responsibility solely." />
                         </helpers:Paragraph>
                     </FlowDocument>

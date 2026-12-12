@@ -59,6 +59,19 @@ DEALINGS IN THE SOFTWARE.
                         <Run Text="Copyright © 2014 - 2023 by Heathcliff74" />
                         <LineBreak />
                         <LineBreak />
+                        <Run Text="This build is from a fork maintained by Dávid Balatoni: " />
+                        <Hyperlink NavigateUri="https://github.com/balcsida/WPinternals">github.com/balcsida/WPinternals</Hyperlink>
+                        <Run Text=". Please report problems with it there, not to the original project." />
+                        <LineBreak />
+                        <LineBreak />
+                        <Run Text="Firmware and emergency files are provided by " />
+                        <Hyperlink NavigateUri="https://lumiadb.com">LumiaDB</Hyperlink>
+                        <Run Text=", a community archive of the Lumia firmware that Microsoft no longer hosts." />
+                        <LineBreak />
+                        <LineBreak />
+                        <Run Text="Many thanks to p-artman and ZecosMAX for the USB transfer and Spec B unlock fixes, to Gustave Monce for the Patcher fix, and to chaoso85, pedrolamas, olivia1246, AppleInternal, Pinguin2001, quinten802, wojangamesuper-sketch, kristibektashi and marshift, whose forks and pull requests this fork builds on." />
+                        <LineBreak />
+                        <LineBreak />
                         <Run Text="Many thanks to the ATF Team and the Smart GSM Team for supplying JTAG and test equipment." />
                         <LineBreak />
                         <LineBreak />
@@ -71,19 +84,15 @@ DEALINGS IN THE SOFTWARE.
                         <Run Text="This software uses the following libraries:" />
                         <LineBreak />
                         <Run Text="WinUSBNet by Thomas Bleeker (" />
-                        <Hyperlink NavigateUri="http://opensource.org/licenses/mit-license.php">license</Hyperlink>
+                        <Hyperlink NavigateUri="https://opensource.org/license/mit">license</Hyperlink>
                         <Run Text=")" />
                         <LineBreak />
                         <Run Text="Prism by Microsoft patterns &amp; practices (" />
-                        <Hyperlink NavigateUri="http://compositewpf.codeplex.com/license">license</Hyperlink>
-                        <Run Text=")" />
-                        <LineBreak />
-                        <Run Text="Json.NET by James Newton-King (" />
-                        <Hyperlink NavigateUri="https://raw.github.com/JamesNK/Newtonsoft.Json/master/LICENSE.md">license</Hyperlink>
+                        <Hyperlink NavigateUri="https://github.com/PrismLibrary/Prism/blob/627724647be45972d1101fdcf5b03cdc723d8439/LICENSE">license</Hyperlink>
                         <Run Text=")" />
                         <LineBreak />
                         <Run Text="7-zip LZMA SDK by Igor Pavlov (" />
-                        <Hyperlink NavigateUri="http://www.7-zip.org/sdk.html">license</Hyperlink>
+                        <Hyperlink NavigateUri="https://www.7-zip.org/sdk.html">license</Hyperlink>
                         <Run Text=")" />
                         <LineBreak />
                         <Run Text="DiscUtils by Kenneth Bell (" />

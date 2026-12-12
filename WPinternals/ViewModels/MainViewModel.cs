@@ -21,7 +21,6 @@
 using Microsoft.Win32;
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -414,21 +413,6 @@ namespace WPinternals
             get
             {
                 return _AboutCommand ??= new DelegateCommand(() => ContextViewModel = new AboutViewModel());
-            }
-        }
-
-        private ICommand _DonateCommand = null;
-        public ICommand DonateCommand
-        {
-            get
-            {
-                return _DonateCommand ??= new DelegateCommand(() =>
-                {
-                    Process process = new();
-                    process.StartInfo.UseShellExecute = true;
-                    process.StartInfo.FileName = "https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=VY8N7BCBT9CS4";
-                    process.Start();
-                });
             }
         }
 
