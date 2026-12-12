@@ -16,10 +16,11 @@ namespace MadWizard.WinUSBNet
     public class USBPipe
     {
         private API.WINUSB_PIPE_INFORMATION _pipeInfo;
-        private USBInterface _interface = null;
-        private USBPipePolicy _policy;
+        // Both set by AttachInterface, which USBInterface calls for every pipe while the USBDevice is being constructed
+        private USBInterface? _interface = null;
+        private USBPipePolicy? _policy;
 
-        private byte[] LastWritten = null;
+        private byte[]? LastWritten = null;
 
         /// <summary>
         /// Endpoint address including the direction in the most significant bit
@@ -55,7 +56,7 @@ namespace MadWizard.WinUSBNet
         {
             get
             {
-                return _interface;
+                return _interface!;
             }
         }
 
@@ -66,7 +67,7 @@ namespace MadWizard.WinUSBNet
         {
             get
             {
-                return _policy;
+                return _policy!;
             }
         }
 
@@ -183,7 +184,7 @@ namespace MadWizard.WinUSBNet
         /// <paramref name="stateObject"/> parameter can be used to pass user-defined information to this callback or the <see cref="IAsyncResult"/>. The <see cref="IAsyncResult"/>
         /// also provides an event handle (<see cref="IAsyncResult.AsyncWaitHandle" />) that will be triggered when the operation is complete as well.
         /// </remarks>
-        public IAsyncResult BeginRead(byte[] buffer, int offset, int length, AsyncCallback userCallback, object stateObject)
+        public IAsyncResult BeginRead(byte[] buffer, int offset, int length, AsyncCallback? userCallback, object? stateObject)
         {
             CheckReadParams(buffer, offset, length);
 
@@ -303,7 +304,7 @@ namespace MadWizard.WinUSBNet
         /// <paramref name="stateObject"/> parameter can be used to pass user-defined information to this callback or the <see cref="IAsyncResult"/>. The <see cref="IAsyncResult"/>
         /// also provides an event handle (<see cref="IAsyncResult.AsyncWaitHandle" />) that will be triggered when the operation is complete as well.
         /// </remarks>
-        public IAsyncResult BeginWrite(byte[] buffer, int offset, int length, AsyncCallback userCallback, object stateObject)
+        public IAsyncResult BeginWrite(byte[] buffer, int offset, int length, AsyncCallback? userCallback, object? stateObject)
         {
             CheckWriteParams(buffer, offset, length);
 
@@ -316,7 +317,7 @@ namespace MadWizard.WinUSBNet
             }
             catch (API.APIException e)
             {
-                result?.Dispose();
+                result.Dispose();
 
                 byte[] SubBuffer = new byte[length < 16 ? length : 16];
                 Array.Copy(buffer, offset, SubBuffer, 0, length < 16 ? length : 16);
@@ -325,7 +326,7 @@ namespace MadWizard.WinUSBNet
             }
             catch (Exception e)
             {
-                result?.Dispose();
+                result.Dispose();
                 // throw;
                 LogException(e);
                 throw;
@@ -459,12 +460,12 @@ namespace MadWizard.WinUSBNet
 
             if (IsIn)
             {
-                LastWritten = Device.OutputPipe.LastWritten;
+                LastWritten = Device.OutputPipe?.LastWritten;
             }
 
-            if ((LastWritten == null) && (Ex is USBException) && (Ex.InnerException is API.APIException) &&
-                (((API.APIException)Ex.InnerException).InnerException is System.ComponentModel.Win32Exception) &&
-                (((System.ComponentModel.Win32Exception)Ex.InnerException.InnerException).NativeErrorCode == 0X1F))
+            if ((LastWritten == null) && (Ex is USBException) && (Ex.InnerException is API.APIException apiException) &&
+                (apiException.InnerException is System.ComponentModel.Win32Exception win32Exception) &&
+                (win32Exception.NativeErrorCode == 0X1F))
             {
                 //WPinternals.HelperClasses.LogFile.Log("Failed to communicate on new USB connection", WPinternals.HelperClasses.LogType.FileAndConsole);
             }
@@ -477,6 +478,7 @@ namespace MadWizard.WinUSBNet
             //WPinternals.HelperClasses.LogFile.LogException(Ex, WPinternals.HelperClasses.LogType.FileOnly);
         }
 
+        [System.Diagnostics.CodeAnalysis.DoesNotReturn]
         private void LogAndThrowException(Exception Ex)
         {
             LogException(Ex);

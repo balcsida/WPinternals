@@ -4,11 +4,11 @@ namespace SevenZip.Compression.LZ
 {
     public class OutWindow
     {
-        private byte[] _buffer = null;
+        private byte[] _buffer = System.Array.Empty<byte>(); // empty until Create
         private uint _pos;
         private uint _windowSize = 0;
         private uint _streamPos;
-        private System.IO.Stream _stream;
+        private System.IO.Stream? _stream;
 
         public uint TrainSize = 0;
 
@@ -82,7 +82,7 @@ namespace SevenZip.Compression.LZ
                 return;
             }
 
-            _stream.Write(_buffer, (int)_streamPos, (int)size);
+            _stream!.Write(_buffer, (int)_streamPos, (int)size);
             if (_pos >= _windowSize)
             {
                 _pos = 0;

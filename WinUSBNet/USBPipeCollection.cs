@@ -43,7 +43,7 @@ namespace MadWizard.WinUSBNet
         {
             get
             {
-                if (!_pipes.TryGetValue(pipeAddress, out USBPipe pipe))
+                if (!_pipes.TryGetValue(pipeAddress, out USBPipe? pipe))
                 {
                     throw new IndexOutOfRangeException();
                 }

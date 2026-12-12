@@ -110,14 +110,14 @@ namespace SevenZip.Compression.LZMA
                 }
             }
 
-            private Decoder2[] m_Coders;
+            private Decoder2[] m_Coders = Array.Empty<Decoder2>(); // allocated in Create
             private int m_NumPrevBits;
             private int m_NumPosBits;
             private uint m_PosMask;
 
             public void Create(int numPosBits, int numPrevBits)
             {
-                if (m_Coders != null && m_NumPrevBits == numPrevBits &&
+                if (m_Coders.Length != 0 && m_NumPrevBits == numPrevBits &&
                     m_NumPosBits == numPosBits)
                 {
                     return;

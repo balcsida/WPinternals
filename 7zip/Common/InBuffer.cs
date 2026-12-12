@@ -8,7 +8,7 @@ namespace SevenZip.Buffer
         private uint m_Pos;
         private uint m_Limit;
         private readonly uint m_BufferSize;
-        private System.IO.Stream m_Stream;
+        private System.IO.Stream? m_Stream;
         private bool m_StreamWasExhausted;
         private ulong m_ProcessedSize;
 
@@ -35,7 +35,7 @@ namespace SevenZip.Buffer
             }
 
             m_ProcessedSize += m_Pos;
-            int aNumProcessedBytes = m_Stream.Read(m_Buffer, 0, (int)m_BufferSize);
+            int aNumProcessedBytes = m_Stream!.Read(m_Buffer, 0, (int)m_BufferSize);
             m_Pos = 0;
             m_Limit = (uint)aNumProcessedBytes;
             m_StreamWasExhausted = aNumProcessedBytes == 0;

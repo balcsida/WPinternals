@@ -41,7 +41,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// First IN direction pipe on this interface
         /// </summary>
-        public USBPipe InPipe
+        public USBPipe? InPipe
         {
             get;
         }
@@ -49,7 +49,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// First OUT direction pipe on this interface
         /// </summary>
-        public USBPipe OutPipe
+        public USBPipe? OutPipe
         {
             get;
         }

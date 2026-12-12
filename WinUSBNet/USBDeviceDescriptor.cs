@@ -32,17 +32,17 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// Manufacturer name, or null if not available
         /// </summary>
-        public string Manufacturer { get; }
+        public string? Manufacturer { get; }
 
         /// <summary>
         /// Product name, or null if not available
         /// </summary>
-        public string Product { get; }
+        public string? Product { get; }
 
         /// <summary>
         /// Device serial number, or null if not available
         /// </summary>
-        public string SerialNumber { get; }
+        public string? SerialNumber { get; }
 
         /// <summary>
         /// Friendly device name, or path name when no
@@ -107,7 +107,7 @@ namespace MadWizard.WinUSBNet
             get;
         }
 
-        internal USBDeviceDescriptor(string path, API.USB_DEVICE_DESCRIPTOR deviceDesc, string manufacturer, string product, string serialNumber)
+        internal USBDeviceDescriptor(string path, API.USB_DEVICE_DESCRIPTOR deviceDesc, string? manufacturer, string? product, string? serialNumber)
         {
             PathName = path;
             VID = deviceDesc.idVendor;

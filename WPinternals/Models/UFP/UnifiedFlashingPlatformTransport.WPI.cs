@@ -7,6 +7,8 @@ using System.Text;
 using WPinternals;
 using WPinternals.HelperClasses;
 
+#nullable enable
+
 namespace UnifiedFlashingPlatform
 {
     public partial class UnifiedFlashingPlatformModel

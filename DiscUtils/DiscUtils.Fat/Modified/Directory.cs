@@ -25,12 +25,13 @@ namespace DiscUtils.Fat
     using DiscUtils.Streams;
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics.CodeAnalysis;
     using System.IO;
 
     internal class Directory : IDisposable
     {
         private FatFileSystem _fileSystem;
-        private Directory _parent;
+        private Directory? _parent;
         private long _parentId;
         private Stream _dirStream;
 
@@ -38,9 +39,9 @@ namespace DiscUtils.Fat
         private List<long> _freeEntries;
         private long _endOfEntries;
 
-        private DirectoryEntry _selfEntry;
+        private DirectoryEntry? _selfEntry;
         private long _selfEntryLocation;
-        private DirectoryEntry _parentEntry;
+        private DirectoryEntry? _parentEntry;
         private long _parentEntryLocation;
 
         internal Dictionary<string, string> LongFileNames_ShortKey = new(StringComparer.OrdinalIgnoreCase);
@@ -127,7 +128,7 @@ namespace DiscUtils.Fat
                 }
                 else
                 {
-                    return _parent.GetEntry(_parentId);
+                    return _parent.GetEntry(_parentId)!;
                 }
             }
 
@@ -148,7 +149,7 @@ namespace DiscUtils.Fat
                 }
                 else
                 {
-                    return _selfEntry;
+                    return _selfEntry ?? throw new IOException("Directory has no self ('.') entry");
                 }
             }
 
@@ -163,7 +164,8 @@ namespace DiscUtils.Fat
             }
         }
 
-        internal DirectoryEntry ParentEntry
+        [DisallowNull]
+        internal DirectoryEntry? ParentEntry
         {
             get
             {
@@ -218,12 +220,12 @@ namespace DiscUtils.Fat
             return [.. files];
         }
 
-        public DirectoryEntry GetEntry(long id)
+        public DirectoryEntry? GetEntry(long id)
         {
             return (id < 0) ? null : _entries[id];
         }
 
-        public Directory GetChildDirectory(FileName name)
+        public Directory? GetChildDirectory(FileName name)
         {
             long id = FindEntry(name);
             if (id < 0)
@@ -450,6 +452,7 @@ namespace DiscUtils.Fat
             _entries[id] = entry;
         }
 
+        [MemberNotNull(nameof(_entries), nameof(_freeEntries))]
         private void LoadEntries()
         {
             _entries = [];
@@ -458,7 +461,7 @@ namespace DiscUtils.Fat
             _selfEntryLocation = -1;
             _parentEntryLocation = -1;
 
-            string lfn = null;  //+++
+            string? lfn = null;  //+++
             while (_dirStream.Position < _dirStream.Length)
             {
                 long streamPos = _dirStream.Position;

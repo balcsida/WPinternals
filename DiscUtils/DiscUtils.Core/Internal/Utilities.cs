@@ -282,7 +282,7 @@ namespace DiscUtils.Internal
             }
 
             if (!basePath.EndsWith(@"\"))
-                basePath = Path.GetDirectoryName(basePath);
+                basePath = Path.GetDirectoryName(basePath) ?? throw new ArgumentNullException(nameof(basePath), "Base path has no parent directory");
 
             string merged = Path.GetFullPath(Path.Combine(basePath, relativePath));
 

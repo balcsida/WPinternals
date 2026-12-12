@@ -332,34 +332,33 @@ namespace WPinternals
             EvaluateViewState();
         }
 
+        private static readonly HttpClient FileLengthClient = CreateFileLengthClient();
+
+        private static HttpClient CreateFileLengthClient()
+        {
+            HttpClient Client = new(new SocketsHttpHandler() { MaxConnectionsPerServer = 10 });
+            LumiaDbModel.SetUserAgent(Client);
+            return Client;
+        }
+
         internal static long GetFileLengthFromURL(string URL)
         {
-            long Length = 0;
+            Uri Address = new(URL);
 
-            WebRequest webReq = WebRequest.Create(URL);
-
-            if (webReq is HttpWebRequest req)
+            if (Address.IsFile)
             {
-                req.Method = "HEAD";
-                req.UserAgent = LumiaDbModel.UserAgent;
-                req.ServicePoint.ConnectionLimit = 10;
-                using (WebResponse resp = req.GetResponse())
-                {
-                    long.TryParse(resp.Headers.Get("Content-Length"), out Length);
-                }
-                return Length;
-            }
-            else if (webReq is FileWebRequest filereq)
-            {
-                webReq.Method = "HEAD";
-                using (WebResponse resp = webReq.GetResponse())
-                {
-                    long.TryParse(resp.Headers.Get("Content-Length"), out Length);
-                }
-                return Length;
+                return new FileInfo(Address.LocalPath).Length;
             }
 
-            return 0;
+            if ((Address.Scheme != Uri.UriSchemeHttp) && (Address.Scheme != Uri.UriSchemeHttps))
+            {
+                return 0;
+            }
+
+            using HttpRequestMessage Request = new(HttpMethod.Head, Address);
+            using HttpResponseMessage Response = FileLengthClient.Send(Request);
+            Response.EnsureSuccessStatusCode();
+            return Response.Content.Headers.ContentLength ?? 0;
         }
 
         internal static string GetFileNameFromURL(string URL)

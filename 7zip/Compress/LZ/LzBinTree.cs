@@ -10,8 +10,8 @@ namespace SevenZip.Compression.LZ
         private UInt32 _cyclicBufferSize = 0;
         private UInt32 _matchMaxLen;
 
-        private UInt32[] _son;
-        private UInt32[] _hash;
+        private UInt32[] _son = Array.Empty<UInt32>(); // allocated in Create
+        private UInt32[] _hash = Array.Empty<UInt32>(); // allocated in Create
 
         private UInt32 _cutValue = 0xFF;
         private UInt32 _hashMask;

@@ -11,14 +11,14 @@ namespace MadWizard.WinUSBNet
 {
     internal class USBAsyncResult : IAsyncResult, IDisposable
     {
-        private readonly AsyncCallback _userCallback;
+        private readonly AsyncCallback? _userCallback;
         private bool _completed;
         private bool _completedSynchronously;
-        private ManualResetEvent _waitEvent;
+        private ManualResetEvent? _waitEvent;
         private int _bytesTransfered;
-        private Exception _error;
+        private Exception? _error;
 
-        public USBAsyncResult(AsyncCallback userCallback, object stateObject)
+        public USBAsyncResult(AsyncCallback? userCallback, object? stateObject)
         {
             AsyncState = stateObject;
             _userCallback = userCallback;
@@ -27,9 +27,9 @@ namespace MadWizard.WinUSBNet
             _waitEvent = null;
         }
 
-        public object AsyncState { get; }
+        public object? AsyncState { get; }
 
-        public Exception Error
+        public Exception? Error
         {
             get
             {
@@ -86,7 +86,7 @@ namespace MadWizard.WinUSBNet
             GC.SuppressFinalize(this);
         }
 
-        public void OnCompletion(bool completedSynchronously, Exception error, int bytesTransfered, bool synchronousCallback)
+        public void OnCompletion(bool completedSynchronously, Exception? error, int bytesTransfered, bool synchronousCallback)
         {
             lock (this)
             {
@@ -108,9 +108,10 @@ namespace MadWizard.WinUSBNet
                 }
             }
         }
-        private void RunCallback(object state)
+        private void RunCallback(object? state)
         {
-            _userCallback(this);
+            // Only scheduled by OnCompletion when a callback was given
+            _userCallback?.Invoke(this);
         }
         protected virtual void Dispose(bool disposing)
         {

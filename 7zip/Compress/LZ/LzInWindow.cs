@@ -6,8 +6,8 @@ namespace SevenZip.Compression.LZ
 {
     public class InWindow
     {
-        public Byte[] _bufferBase = null; // pointer to buffer with data
-        private System.IO.Stream _stream;
+        public Byte[] _bufferBase = Array.Empty<Byte>(); // pointer to buffer with data (empty until Create)
+        private System.IO.Stream? _stream;
         private UInt32 _posLimit; // offset (from _buffer) of first byte when new block reading must be done
         private bool _streamEndWasReached; // if (true) then _streamPos shows real end of stream
 
@@ -56,7 +56,7 @@ namespace SevenZip.Compression.LZ
                     return;
                 }
 
-                int numReadBytes = _stream.Read(_bufferBase, (int)(_bufferOffset + _streamPos), size);
+                int numReadBytes = _stream!.Read(_bufferBase, (int)(_bufferOffset + _streamPos), size);
                 if (numReadBytes == 0)
                 {
                     _posLimit = _streamPos;
@@ -77,14 +77,14 @@ namespace SevenZip.Compression.LZ
             }
         }
 
-        private void Free() { _bufferBase = null; }
+        private void Free() { _bufferBase = Array.Empty<Byte>(); }
 
         public void Create(UInt32 keepSizeBefore, UInt32 keepSizeAfter, UInt32 keepSizeReserv)
         {
             _keepSizeBefore = keepSizeBefore;
             _keepSizeAfter = keepSizeAfter;
             UInt32 blockSize = keepSizeBefore + keepSizeAfter + keepSizeReserv;
-            if (_bufferBase == null || _blockSize != blockSize)
+            if (_bufferBase.Length == 0 || _blockSize != blockSize)
             {
                 Free();
                 _blockSize = blockSize;

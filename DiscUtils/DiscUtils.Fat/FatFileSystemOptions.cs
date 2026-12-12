@@ -21,6 +21,7 @@
 //
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace DiscUtils.Fat
@@ -56,6 +57,7 @@ namespace DiscUtils.Fat
         {
             get { return _encoding; }
 
+            [MemberNotNull(nameof(_encoding))]
             set
             {
                 if (!value.IsSingleByte)

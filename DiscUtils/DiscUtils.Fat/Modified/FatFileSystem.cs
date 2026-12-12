@@ -27,6 +27,7 @@ namespace DiscUtils.Fat
     using DiscUtils.Streams;
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics.CodeAnalysis;
     using System.Globalization;
     using System.IO;
     using System.Text;
@@ -43,7 +44,7 @@ namespace DiscUtils.Fat
         public static readonly DateTime Epoch = new(1980, 1, 1);
 
         private TimeConverter _timeConverter;
-        private Stream _data;
+        private Stream? _data;
         private Ownership _ownsData;
         private byte[] _bootSector;
         private FileAllocationTable _fat;
@@ -340,7 +341,7 @@ namespace DiscUtils.Fat
                 }
                 else
                 {
-                    return _rootDir.GetEntry(volId).Name.GetRawName(FatOptions.FileNameEncoding);
+                    return _rootDir.GetEntry(volId)!.Name.GetRawName(FatOptions.FileNameEncoding);
                 }
             }
         }
@@ -407,7 +408,7 @@ namespace DiscUtils.Fat
         /// <returns>.</returns>
         public override bool CanWrite
         {
-            get { return _data.CanWrite; }
+            get { return (_data ?? throw new ObjectDisposedException(GetType().Name)).CanWrite; }
         }
 
         internal FileAllocationTable Fat
@@ -705,7 +706,7 @@ namespace DiscUtils.Fat
         /// <returns>The stream to the opened file.</returns>
         public override SparseStream OpenFile(string path, FileMode mode, FileAccess access)
         {
-            Directory parent;
+            Directory? parent;
             long entryId;
             try
             {
@@ -726,7 +727,7 @@ namespace DiscUtils.Fat
                 return parent.OpenFile(FileName.FromPath(path, FatOptions.FileNameEncoding), mode, access);
             }
 
-            DirectoryEntry dirEntry = parent.GetEntry(entryId);
+            DirectoryEntry dirEntry = parent.GetEntry(entryId)!;
 
             if ((dirEntry.Attributes & FatAttributes.Directory) != 0)
             {
@@ -751,7 +752,7 @@ namespace DiscUtils.Fat
                 return FileAttributes.Directory;
             }
 
-            DirectoryEntry dirEntry = GetDirectoryEntry(path);
+            DirectoryEntry? dirEntry = GetDirectoryEntry(path);
             if (dirEntry == null)
             {
                 throw new FileNotFoundException("No such file", path);
@@ -778,8 +779,11 @@ namespace DiscUtils.Fat
                 return;
             }
 
-            long id = GetDirectoryEntry(path, out Directory parent);
-            DirectoryEntry dirEntry = parent.GetEntry(id);
+            long id = GetDirectoryEntry(path, out Directory? parent);
+            if (parent?.GetEntry(id) is not DirectoryEntry dirEntry)
+            {
+                throw new FileNotFoundException("No such file or directory", path);
+            }
 
             FatAttributes newFatAttr = (FatAttributes)newValue;
 
@@ -794,7 +798,7 @@ namespace DiscUtils.Fat
             // For directories, need to update their 'self' entry also
             if ((dirEntry.Attributes & FatAttributes.Directory) != 0)
             {
-                Directory dir = GetDirectory(path);
+                Directory dir = GetDirectory(path) ?? throw new DirectoryNotFoundException("No such directory: " + path);
                 dirEntry = dir.SelfEntry;
                 dirEntry.Attributes = newFatAttr;
                 dir.SelfEntry = dirEntry;
@@ -813,7 +817,7 @@ namespace DiscUtils.Fat
                 return Epoch;
             }
 
-            return GetDirectoryEntry(path).CreationTime;
+            return (GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).CreationTime;
         }
 
         /// <summary>
@@ -848,7 +852,7 @@ namespace DiscUtils.Fat
                 return ConvertToUtc(Epoch);
             }
 
-            return ConvertToUtc(GetDirectoryEntry(path).CreationTime);
+            return ConvertToUtc((GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).CreationTime);
         }
 
         /// <summary>
@@ -883,7 +887,7 @@ namespace DiscUtils.Fat
                 return Epoch;
             }
 
-            return GetDirectoryEntry(path).LastAccessTime;
+            return (GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).LastAccessTime;
         }
 
         /// <summary>
@@ -918,7 +922,7 @@ namespace DiscUtils.Fat
                 return ConvertToUtc(Epoch);
             }
 
-            return ConvertToUtc(GetDirectoryEntry(path).LastAccessTime);
+            return ConvertToUtc((GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).LastAccessTime);
         }
 
         /// <summary>
@@ -953,7 +957,7 @@ namespace DiscUtils.Fat
                 return Epoch;
             }
 
-            return GetDirectoryEntry(path).LastWriteTime;
+            return (GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).LastWriteTime;
         }
 
         /// <summary>
@@ -988,7 +992,7 @@ namespace DiscUtils.Fat
                 return ConvertToUtc(Epoch);
             }
 
-            return ConvertToUtc(GetDirectoryEntry(path).LastWriteTime);
+            return ConvertToUtc((GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file or directory", path)).LastWriteTime);
         }
 
         /// <summary>
@@ -1018,7 +1022,7 @@ namespace DiscUtils.Fat
         /// <returns>The length in bytes.</returns>
         public override long GetFileLength(string path)
         {
-            return GetDirectoryEntry(path).FileSize;
+            return (GetDirectoryEntry(path) ?? throw new FileNotFoundException("No such file", path)).FileSize;
         }
 
         /// <summary>
@@ -1029,14 +1033,14 @@ namespace DiscUtils.Fat
         /// <param name="overwrite">Whether to permit over-writing of an existing file.</param>
         public override void CopyFile(string sourceFile, string destinationFile, bool overwrite)
         {
-            long sourceEntryId = GetDirectoryEntry(sourceFile, out Directory sourceDir);
+            long sourceEntryId = GetDirectoryEntry(sourceFile, out Directory? sourceDir);
 
             if (sourceDir == null || sourceEntryId < 0)
             {
                 throw new FileNotFoundException(string.Format(CultureInfo.InvariantCulture, "The source file '{0}' was not found", sourceFile));
             }
 
-            DirectoryEntry sourceEntry = sourceDir.GetEntry(sourceEntryId);
+            DirectoryEntry sourceEntry = sourceDir.GetEntry(sourceEntryId)!;
 
             if ((sourceEntry.Attributes & FatAttributes.Directory) != 0)
             {
@@ -1047,7 +1051,7 @@ namespace DiscUtils.Fat
             newEntry.Name = FileName.FromPath(destinationFile, FatOptions.FileNameEncoding);
             newEntry.FirstCluster = 0;
 
-            long destEntryId = GetDirectoryEntry(destinationFile, out Directory destDir);
+            long destEntryId = GetDirectoryEntry(destinationFile, out Directory? destDir);
 
             if (destDir == null)
             {
@@ -1057,7 +1061,7 @@ namespace DiscUtils.Fat
             // If the destination is a directory, use the old file name to construct a full path.
             if (destEntryId >= 0)
             {
-                DirectoryEntry destEntry = destDir.GetEntry(destEntryId);
+                DirectoryEntry destEntry = destDir.GetEntry(destEntryId)!;
                 if ((destEntry.Attributes & FatAttributes.Directory) != 0)
                 {
                     newEntry.Name = FileName.FromPath(sourceFile, FatOptions.FileNameEncoding);
@@ -1067,10 +1071,15 @@ namespace DiscUtils.Fat
                 }
             }
 
+            if (destDir == null)
+            {
+                throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The destination directory for '{0}' was not found", destinationFile));
+            }
+
             // If there's an existing entry...
             if (destEntryId >= 0)
             {
-                DirectoryEntry destEntry = destDir.GetEntry(destEntryId);
+                DirectoryEntry destEntry = destDir.GetEntry(destEntryId)!;
 
                 if ((destEntry.Attributes & FatAttributes.Directory) != 0)
                 {
@@ -1117,7 +1126,7 @@ namespace DiscUtils.Fat
                     throw new IOException("Invalid path", ae);
                 }
 
-                Directory child = focusDir.GetChildDirectory(name);
+                Directory? child = focusDir.GetChildDirectory(name);
                 if (child == null)
                 {
                     child = focusDir.CreateChildDirectory(name);
@@ -1133,7 +1142,7 @@ namespace DiscUtils.Fat
         /// <param name="path">The path of the directory to delete.</param>
         public override void DeleteDirectory(string path)
         {
-            Directory dir = GetDirectory(path);
+            Directory? dir = GetDirectory(path);
             if (dir == null)
             {
                 throw new DirectoryNotFoundException(String.Format(CultureInfo.InvariantCulture, "No such directory: {0}", path));
@@ -1144,14 +1153,14 @@ namespace DiscUtils.Fat
                 throw new IOException("Unable to delete non-empty directory");
             }
 
-            long id = GetDirectoryEntry(path, out Directory parent);
+            long id = GetDirectoryEntry(path, out Directory? parent);
             if (parent == null && id == 0)
             {
                 throw new IOException("Unable to delete root directory");
             }
             else if (parent != null && id >= 0)
             {
-                DirectoryEntry deadEntry = parent.GetEntry(id);
+                DirectoryEntry deadEntry = parent.GetEntry(id)!;
                 parent.DeleteEntry(id, true);
                 ForgetDirectory(deadEntry);
             }
@@ -1167,13 +1176,13 @@ namespace DiscUtils.Fat
         /// <param name="path">The path of the file to delete.</param>
         public override void DeleteFile(string path)
         {
-            long id = GetDirectoryEntry(path, out Directory parent);
+            long id = GetDirectoryEntry(path, out Directory? parent);
             if (parent == null || id < 0)
             {
                 throw new FileNotFoundException("No such file", path);
             }
 
-            DirectoryEntry entry = parent.GetEntry(id);
+            DirectoryEntry? entry = parent.GetEntry(id);
             if (entry == null || (entry.Attributes & FatAttributes.Directory) != 0)
             {
                 throw new FileNotFoundException("No such file", path);
@@ -1196,7 +1205,7 @@ namespace DiscUtils.Fat
             }
             else
             {
-                DirectoryEntry dirEntry = GetDirectoryEntry(path);
+                DirectoryEntry? dirEntry = GetDirectoryEntry(path);
                 return dirEntry != null && (dirEntry.Attributes & FatAttributes.Directory) != 0;
             }
         }
@@ -1215,7 +1224,7 @@ namespace DiscUtils.Fat
             }
             else
             {
-                DirectoryEntry dirEntry = GetDirectoryEntry(path);
+                DirectoryEntry? dirEntry = GetDirectoryEntry(path);
                 return dirEntry != null && (dirEntry.Attributes & FatAttributes.Directory) == 0;
             }
         }
@@ -1245,7 +1254,7 @@ namespace DiscUtils.Fat
         /// <returns>Array of directories.</returns>
         public override string[] GetDirectories(string path)
         {
-            Directory dir = GetDirectory(path);
+            Directory? dir = GetDirectory(path);
             if (dir == null)
             {
                 throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The directory '{0}' was not found", path));
@@ -1285,7 +1294,7 @@ namespace DiscUtils.Fat
         /// <returns>Array of files.</returns>
         public override string[] GetFiles(string path)
         {
-            Directory dir = GetDirectory(path);
+            Directory dir = GetDirectory(path) ?? throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The directory '{0}' was not found", path));
             DirectoryEntry[] entries = dir.GetFiles();
 
             List<string> files = new(entries.Length);
@@ -1321,7 +1330,7 @@ namespace DiscUtils.Fat
         /// <returns>Array of files and subdirectories matching the search pattern.</returns>
         public override string[] GetFileSystemEntries(string path)
         {
-            Directory dir = GetDirectory(path);
+            Directory dir = GetDirectory(path) ?? throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The directory '{0}' was not found", path));
             DirectoryEntry[] entries = dir.Entries;
 
             List<string> result = new(entries.Length);
@@ -1344,7 +1353,7 @@ namespace DiscUtils.Fat
         {
             Regex re = Utilities.ConvertWildcardsToRegEx(searchPattern);
 
-            Directory dir = GetDirectory(path);
+            Directory dir = GetDirectory(path) ?? throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The directory '{0}' was not found", path));
             DirectoryEntry[] entries = dir.Entries;
 
             List<string> result = new(entries.Length);
@@ -1378,7 +1387,7 @@ namespace DiscUtils.Fat
                 }
             }
 
-            long destId = GetDirectoryEntry(destinationDirectoryName, out Directory destParent);
+            long destId = GetDirectoryEntry(destinationDirectoryName, out Directory? destParent);
             if (destParent == null)
             {
                 throw new DirectoryNotFoundException("Target directory doesn't exist");
@@ -1388,13 +1397,13 @@ namespace DiscUtils.Fat
                 throw new IOException("Target directory already exists");
             }
 
-            long sourceId = GetDirectoryEntry(sourceDirectoryName, out Directory sourceParent);
+            long sourceId = GetDirectoryEntry(sourceDirectoryName, out Directory? sourceParent);
             if (sourceParent == null || sourceId < 0)
             {
                 throw new IOException("Source directory doesn't exist");
             }
 
-            destParent.AttachChildDirectory(FileName.FromPath(destinationDirectoryName, FatOptions.FileNameEncoding), GetDirectory(sourceDirectoryName));
+            destParent.AttachChildDirectory(FileName.FromPath(destinationDirectoryName, FatOptions.FileNameEncoding), GetDirectory(sourceDirectoryName) ?? throw new IOException("Source directory doesn't exist"));
             sourceParent.DeleteEntry(sourceId, false);
         }
 
@@ -1406,14 +1415,14 @@ namespace DiscUtils.Fat
         /// <param name="overwrite">Whether to permit a destination file to be overwritten.</param>
         public override void MoveFile(string sourceName, string destinationName, bool overwrite)
         {
-            long sourceEntryId = GetDirectoryEntry(sourceName, out Directory sourceDir);
+            long sourceEntryId = GetDirectoryEntry(sourceName, out Directory? sourceDir);
 
             if (sourceDir == null || sourceEntryId < 0)
             {
                 throw new FileNotFoundException(string.Format(CultureInfo.InvariantCulture, "The source file '{0}' was not found", sourceName));
             }
 
-            DirectoryEntry sourceEntry = sourceDir.GetEntry(sourceEntryId);
+            DirectoryEntry sourceEntry = sourceDir.GetEntry(sourceEntryId)!;
 
             if ((sourceEntry.Attributes & FatAttributes.Directory) != 0)
             {
@@ -1423,7 +1432,7 @@ namespace DiscUtils.Fat
             DirectoryEntry newEntry = new(sourceEntry);
             newEntry.Name = FileName.FromPath(destinationName, FatOptions.FileNameEncoding);
 
-            long destEntryId = GetDirectoryEntry(destinationName, out Directory destDir);
+            long destEntryId = GetDirectoryEntry(destinationName, out Directory? destDir);
 
             if (destDir == null)
             {
@@ -1433,7 +1442,7 @@ namespace DiscUtils.Fat
             // If the destination is a directory, use the old file name to construct a full path.
             if (destEntryId >= 0)
             {
-                DirectoryEntry destEntry = destDir.GetEntry(destEntryId);
+                DirectoryEntry destEntry = destDir.GetEntry(destEntryId)!;
                 if ((destEntry.Attributes & FatAttributes.Directory) != 0)
                 {
                     newEntry.Name = FileName.FromPath(sourceName, FatOptions.FileNameEncoding);
@@ -1443,10 +1452,15 @@ namespace DiscUtils.Fat
                 }
             }
 
+            if (destDir == null)
+            {
+                throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The destination directory for '{0}' was not found", destinationName));
+            }
+
             // If there's an existing entry...
             if (destEntryId >= 0)
             {
-                DirectoryEntry destEntry = destDir.GetEntry(destEntryId);
+                DirectoryEntry destEntry = destDir.GetEntry(destEntryId)!;
 
                 if ((destEntry.Attributes & FatAttributes.Directory) != 0)
                 {
@@ -1477,7 +1491,7 @@ namespace DiscUtils.Fat
             return _timeConverter(dateTime, false);
         }
 
-        internal Directory GetDirectory(string path)
+        internal Directory? GetDirectory(string? path)
         {
 
             if (string.IsNullOrEmpty(path) || path == "\\")
@@ -1485,7 +1499,7 @@ namespace DiscUtils.Fat
                 return _rootDir;
             }
 
-            long id = GetDirectoryEntry(_rootDir, path, out Directory parent);
+            long id = GetDirectoryEntry(_rootDir, path, out Directory? parent);
             if (id >= 0)
             {
                 return GetDirectory(parent, id);
@@ -1496,21 +1510,21 @@ namespace DiscUtils.Fat
             }
         }
 
-        internal Directory GetDirectory(Directory parent, long parentId)
+        internal Directory GetDirectory(Directory? parent, long parentId)
         {
             if (parent == null)
             {
                 return _rootDir;
             }
 
-            DirectoryEntry dirEntry = parent.GetEntry(parentId);
+            DirectoryEntry dirEntry = parent.GetEntry(parentId) ?? throw new DirectoryNotFoundException();
             if ((dirEntry.Attributes & FatAttributes.Directory) == 0)
             {
                 throw new DirectoryNotFoundException();
             }
 
             // If we have this one cached, return it
-            if (_dirCache.TryGetValue(dirEntry.FirstCluster, out Directory result))
+            if (_dirCache.TryGetValue(dirEntry.FirstCluster, out Directory? result))
             {
                 return result;
             }
@@ -1532,10 +1546,10 @@ namespace DiscUtils.Fat
             }
         }
 
-        internal DirectoryEntry GetDirectoryEntry(string path)
+        internal DirectoryEntry? GetDirectoryEntry(string path)
         {
 
-            long id = GetDirectoryEntry(_rootDir, path, out Directory parent);
+            long id = GetDirectoryEntry(_rootDir, path, out Directory? parent);
             if (parent == null || id < 0)
             {
                 return null;
@@ -1544,7 +1558,7 @@ namespace DiscUtils.Fat
             return parent.GetEntry(id);
         }
 
-        internal long GetDirectoryEntry(string path, out Directory parent)
+        internal long GetDirectoryEntry(string path, out Directory? parent)
         {
             return GetDirectoryEntry(_rootDir, path, out parent);
         }
@@ -1568,7 +1582,7 @@ namespace DiscUtils.Fat
 
                     if (_ownsData == Ownership.Dispose)
                     {
-                        _data.Dispose();
+                        _data?.Dispose();
                         _data = null;
                     }
                 }
@@ -1774,6 +1788,7 @@ namespace DiscUtils.Fat
             return toUtc ? time.ToUniversalTime() : time.ToLocalTime();
         }
 
+        [MemberNotNull(nameof(_data), nameof(_bootSector), nameof(_bpbOEMName), nameof(_bsVolLab), nameof(_bsFilSysType), nameof(_fat), nameof(_clusterReader), nameof(_rootDir))]
         private void Initialize(Stream data)
         {
             _data = data;
@@ -1791,19 +1806,21 @@ namespace DiscUtils.Fat
             LoadRootDirectory();
         }
 
+        [MemberNotNull(nameof(_clusterReader))]
         private void LoadClusterReader()
         {
             int rootDirSectors = ((_bpbRootEntCnt * 32) + (_bpbBytesPerSec - 1)) / _bpbBytesPerSec;
             int firstDataSector = (int)(_bpbRsvdSecCnt + (_bpbNumFATs * FatSize) + rootDirSectors);
-            _clusterReader = new ClusterReader(_data, firstDataSector, _bpbSecPerClus, _bpbBytesPerSec);
+            _clusterReader = new ClusterReader(_data!, firstDataSector, _bpbSecPerClus, _bpbBytesPerSec);
         }
 
+        [MemberNotNull(nameof(_rootDir))]
         private void LoadRootDirectory()
         {
             Stream fatStream;
             if (_type != FatType.Fat32)
             {
-                fatStream = new SubStream(_data, (_bpbRsvdSecCnt + (_bpbNumFATs * _bpbFATSz16)) * _bpbBytesPerSec, _bpbRootEntCnt * 32);
+                fatStream = new SubStream(_data!, (_bpbRsvdSecCnt + (_bpbNumFATs * _bpbFATSz16)) * _bpbBytesPerSec, _bpbRootEntCnt * 32);
             }
             else
             {
@@ -1813,11 +1830,13 @@ namespace DiscUtils.Fat
             _rootDir = new Directory(this, fatStream);
         }
 
+        [MemberNotNull(nameof(_fat))]
         private void LoadFAT()
         {
-            _fat = new FileAllocationTable(_type, _data, _bpbRsvdSecCnt, (uint)FatSize, (byte)FatCount, ActiveFat);
+            _fat = new FileAllocationTable(_type, _data!, _bpbRsvdSecCnt, (uint)FatSize, (byte)FatCount, ActiveFat);
         }
 
+        [MemberNotNull(nameof(_bpbOEMName), nameof(_bsVolLab), nameof(_bsFilSysType))]
         private void ReadBPB()
         {
             _bpbOEMName = Encoding.ASCII.GetString(_bootSector, 3, 8).TrimEnd('\0');
@@ -1850,6 +1869,7 @@ namespace DiscUtils.Fat
             }
         }
 
+        [MemberNotNull(nameof(_bsVolLab), nameof(_bsFilSysType))]
         private void ReadBS(int offset)
         {
             _bsDrvNum = _bootSector[offset];
@@ -1859,13 +1879,13 @@ namespace DiscUtils.Fat
             _bsFilSysType = Encoding.ASCII.GetString(_bootSector, offset + 18, 8);
         }
 
-        private long GetDirectoryEntry(Directory dir, string path, out Directory parent)
+        private long GetDirectoryEntry(Directory dir, string path, out Directory? parent)
         {
             string[] pathElements = path.Split(new char[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
             return GetDirectoryEntry(dir, pathElements, 0, out parent);
         }
 
-        private long GetDirectoryEntry(Directory dir, string[] pathEntries, int pathOffset, out Directory parent)
+        private long GetDirectoryEntry(Directory dir, string[] pathEntries, int pathOffset, out Directory? parent)
         {
             long entryId;
 
@@ -1878,7 +1898,7 @@ namespace DiscUtils.Fat
             else
             {
                 // Long filename support - translate long filename lookup to short filename
-                if (dir.LongFileNames_LongKey.TryGetValue(pathEntries[pathOffset], out string ShortName))
+                if (dir.LongFileNames_LongKey.TryGetValue(pathEntries[pathOffset], out string? ShortName))
                     pathEntries[pathOffset] = ShortName;
 
                 entryId = dir.FindEntry(new FileName(pathEntries[pathOffset], FatOptions.FileNameEncoding));
@@ -1909,7 +1929,7 @@ namespace DiscUtils.Fat
 
         private void DoSearch(List<string> results, string path, Regex regex, bool subFolders, bool dirs, bool files)
         {
-            Directory dir = GetDirectory(path);
+            Directory? dir = GetDirectory(path);
             if (dir == null)
             {
                 throw new DirectoryNotFoundException(string.Format(CultureInfo.InvariantCulture, "The directory '{0}' was not found", path));
@@ -1936,14 +1956,18 @@ namespace DiscUtils.Fat
 
         private void UpdateDirEntry(string path, EntryUpdateAction action)
         {
-            long id = GetDirectoryEntry(path, out Directory parent);
-            DirectoryEntry entry = parent.GetEntry(id);
+            long id = GetDirectoryEntry(path, out Directory? parent);
+            if (parent?.GetEntry(id) is not DirectoryEntry entry)
+            {
+                throw new FileNotFoundException("No such file or directory", path);
+            }
+
             action(entry);
             parent.UpdateEntry(id, entry);
 
             if ((entry.Attributes & FatAttributes.Directory) != 0)
             {
-                Directory dir = GetDirectory(path);
+                Directory dir = GetDirectory(path) ?? throw new DirectoryNotFoundException("No such directory: " + path);
                 DirectoryEntry selfEntry = dir.SelfEntry;
                 action(selfEntry);
                 dir.SelfEntry = selfEntry;
@@ -1990,13 +2014,13 @@ namespace DiscUtils.Fat
             if (shortFullPath == null)
                 throw new ArgumentNullException("shortFullPath");
 
-            string dirPath = Path.GetDirectoryName(shortFullPath);
+            string? dirPath = Path.GetDirectoryName(shortFullPath);
             string fileName = Path.GetFileName(shortFullPath);
-            Directory dir = GetDirectory(dirPath);
+            Directory? dir = GetDirectory(dirPath);
             if (dir == null)
                 return fileName;
 
-            if (dir.LongFileNames_ShortKey.TryGetValue(Path.GetFileName(shortFullPath), out string lfn))
+            if (dir.LongFileNames_ShortKey.TryGetValue(Path.GetFileName(shortFullPath), out string? lfn))
                 return lfn;
 
             return fileName;
@@ -2007,16 +2031,16 @@ namespace DiscUtils.Fat
         /// </summary>
         /// <param name="shortFullPath">The short full path to the file. Input path segments must be short names.</param>
         /// <returns>The corresponding long file path to the file or null if not found.</returns>
-        public string GetLongFilePath(string shortFullPath)
+        public string? GetLongFilePath(string shortFullPath)
         {
             if (shortFullPath == null)
                 throw new ArgumentNullException("shortFullPath");
 
-            string path = null;
-            string current = null;
+            string? path = null;
+            string? current = null;
             foreach (string segment in shortFullPath.Split(Path.DirectorySeparatorChar))
             {
-                if (current == null)
+                if (current == null || path == null)
                 {
                     current = segment;
                     path = GetLongFileName(current);

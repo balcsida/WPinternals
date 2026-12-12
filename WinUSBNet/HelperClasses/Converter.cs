@@ -26,7 +26,7 @@ using System.Text;
 
 namespace WPinternals.HelperClasses
 {
-    public static class Converter
+    internal static class Converter
     {
         public static string ConvertHexToString(byte[] Bytes, string Separator)
         {

@@ -108,9 +108,9 @@ namespace DiscUtils.Fat
             }
         }
 
-        public bool Equals(FileName other)
+        public bool Equals(FileName? other)
         {
-            if (other == null)
+            if (other is null)
             {
                 return false;
             }
@@ -172,7 +172,7 @@ namespace DiscUtils.Fat
             Array.Copy(_raw, 0, data, offset, 11);
         }
 
-        public override bool Equals(object other)
+        public override bool Equals(object? other)
         {
             return Equals(other as FileName);
         }

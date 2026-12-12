@@ -29,6 +29,8 @@ using System.Text;
 using UnifiedFlashingPlatform.UEFI;
 using WPinternals.HelperClasses;
 
+#nullable enable
+
 namespace UnifiedFlashingPlatform
 {
     public partial class UnifiedFlashingPlatformModel : IDisposable

@@ -42,7 +42,10 @@ namespace MadWizard.WinUSBNet
 
             API.DeviceManagement.RegisterForDeviceNotifications(hWnd, _guid, ref _notifyHandle);
 
-            HwndSource source = PresentationSource.FromVisual(System.Windows.Application.Current.MainWindow) as HwndSource;
+            if (PresentationSource.FromVisual(System.Windows.Application.Current.MainWindow) is not HwndSource source)
+            {
+                throw new USBException("Main window not loaded yet. Cannot connect with USB yet.");
+            }
             source.AddHook(WndProc);
         }
 
@@ -170,8 +173,8 @@ namespace MadWizard.WinUSBNet
                     {
                         if (System.Windows.Application.Current.MainWindow != null)
                         {
-                            HwndSource source = PresentationSource.FromVisual(System.Windows.Application.Current.MainWindow) as HwndSource;
-                            source.RemoveHook(WndProc);
+                            HwndSource? source = PresentationSource.FromVisual(System.Windows.Application.Current.MainWindow) as HwndSource;
+                            source?.RemoveHook(WndProc);
                         }
                     }
 

@@ -21,6 +21,7 @@
 //
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using DiscUtils.Streams;
 
@@ -189,6 +190,7 @@ namespace DiscUtils.Fat
             tenths = (byte)((value.Second % 2 * 100) + (value.Millisecond / 10));
         }
 
+        [MemberNotNull(nameof(Name))]
         private void Load(byte[] data, int offset)
         {
             Name = new FileName(data, offset);

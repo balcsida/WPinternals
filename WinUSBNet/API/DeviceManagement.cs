@@ -24,7 +24,7 @@ namespace MadWizard.WinUSBNet.API
         // Get device name from notification message.
         // Also checks checkGuid with the GUID from the message to check the notification
         // is for a relevant device. Other messages might be received.
-        public static string GetNotifyMessageDeviceName(IntPtr pDevBroadcastHeader, Guid checkGuid)
+        public static string? GetNotifyMessageDeviceName(IntPtr pDevBroadcastHeader, Guid checkGuid)
         {
             int stringSize;
 
@@ -294,7 +294,8 @@ namespace MadWizard.WinUSBNet.API
                         // Skip over cbsize (4 bytes) to get the address of the devicePathName.
 
                         IntPtr pDevicePathName = new(detailDataBuffer.ToInt64() + 4);
-                        string pathName = Marshal.PtrToStringUni(pDevicePathName);
+                        // PtrToStringUni only returns null for a zero pointer, and pDevicePathName points into the allocated buffer
+                        string pathName = Marshal.PtrToStringUni(pDevicePathName)!;
 
                         // Get the String containing the devicePathName.
 

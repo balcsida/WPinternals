@@ -396,7 +396,7 @@ namespace WPinternals
         {
             this.FilePath = FilePath;
             using FileStream stream = File.OpenRead(FilePath);
-            SHA1Managed sha = new();
+            using SHA1 sha = SHA1.Create();
             Hash = sha.ComputeHash(stream);
         }
 
@@ -410,7 +410,7 @@ namespace WPinternals
             this.FilePath = FilePath;
             this.Stream = FileStream;
             FileStream.Position = 0;
-            SHA1Managed sha = new();
+            using SHA1 sha = SHA1.Create();
             Hash = sha.ComputeHash(FileStream);
             FileStream.Position = 0;
         }

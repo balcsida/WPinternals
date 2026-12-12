@@ -6,6 +6,8 @@ using System.Text;
 using UnifiedFlashingPlatform.UEFI;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
+#nullable enable
+
 namespace UnifiedFlashingPlatform
 {
     public partial class UnifiedFlashingPlatformModel
@@ -502,7 +504,7 @@ namespace UnifiedFlashingPlatform
         // Reads the device properties from the UEFI Variable "UnlockID"
         // in the g_guidOfflineDUIdEfiNamespace namespace and returns it as a string.
         //
-        public byte[] ReadUnlockID()
+        public byte[]? ReadUnlockID()
         {
             return ReadParam(UnlockIDReadParamSignature);
         }

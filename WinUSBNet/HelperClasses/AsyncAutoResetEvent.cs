@@ -88,14 +88,15 @@ namespace WPinternals.HelperClasses
 
         public void Set()
         {
-            TaskCompletionSource<bool> toRelease = null;
+            TaskCompletionSource<bool>? toRelease = null;
 
             lock (waiters)
             {
                 if (waiters.Count > 0)
                 {
                     // Signal the first task in the waiters list.
-                    toRelease = waiters.First.Value;
+                    // Count > 0, so the list has a first node
+                    toRelease = waiters.First!.Value;
                     waiters.RemoveFirst();
                 }
                 else if (!isSignaled)

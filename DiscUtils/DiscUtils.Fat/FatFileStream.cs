@@ -40,7 +40,7 @@ namespace DiscUtils.Fat
             _dir = dir;
             _dirId = fileId;
 
-            DirectoryEntry dirEntry = _dir.GetEntry(_dirId);
+            DirectoryEntry dirEntry = _dir.GetEntry(_dirId) ?? throw new ArgumentOutOfRangeException(nameof(fileId));
             _stream = new ClusterStream(fileSystem, access, dirEntry.FirstCluster, (uint)dirEntry.FileSize);
             _stream.FirstClusterChanged += FirstClusterAllocatedHandler;
         }
@@ -84,7 +84,7 @@ namespace DiscUtils.Fat
                 {
                     DateTime now = _dir.FileSystem.ConvertFromUtc(DateTime.UtcNow);
 
-                    DirectoryEntry dirEntry = _dir.GetEntry(_dirId);
+                    DirectoryEntry dirEntry = _dir.GetEntry(_dirId)!;
                     dirEntry.LastAccessTime = now;
                     if (didWrite)
                     {
@@ -130,7 +130,7 @@ namespace DiscUtils.Fat
 
         private void FirstClusterAllocatedHandler(uint cluster)
         {
-            DirectoryEntry dirEntry = _dir.GetEntry(_dirId);
+            DirectoryEntry dirEntry = _dir.GetEntry(_dirId)!;
             dirEntry.FirstCluster = cluster;
             _dir.UpdateEntry(_dirId, dirEntry);
         }

@@ -7,7 +7,7 @@ namespace SevenZip.Buffer
         private readonly byte[] m_Buffer;
         private uint m_Pos;
         private readonly uint m_BufferSize;
-        private System.IO.Stream m_Stream;
+        private System.IO.Stream? m_Stream;
         private ulong m_ProcessedSize;
 
         public OutBuffer(uint bufferSize)
@@ -17,8 +17,8 @@ namespace SevenZip.Buffer
         }
 
         public void SetStream(System.IO.Stream stream) { m_Stream = stream; }
-        public void FlushStream() { m_Stream.Flush(); }
-        public void CloseStream() { m_Stream.Close(); }
+        public void FlushStream() { m_Stream!.Flush(); }
+        public void CloseStream() { m_Stream!.Close(); }
         public void ReleaseStream() { m_Stream = null; }
 
         public void Init()
@@ -43,7 +43,7 @@ namespace SevenZip.Buffer
                 return;
             }
 
-            m_Stream.Write(m_Buffer, 0, (int)m_Pos);
+            m_Stream!.Write(m_Buffer, 0, (int)m_Pos);
             m_Pos = 0;
         }
 

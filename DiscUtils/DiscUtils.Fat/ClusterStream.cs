@@ -97,7 +97,7 @@ namespace DiscUtils.Fat
             }
         }
 
-        public event FirstClusterChangedDelegate FirstClusterChanged;
+        public event FirstClusterChangedDelegate? FirstClusterChanged;
 
         public override void Flush() { }
 

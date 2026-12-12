@@ -156,14 +156,14 @@ namespace SevenZip.Compression.LZMA
                 }
             }
 
-            private Encoder2[] m_Coders;
+            private Encoder2[] m_Coders = Array.Empty<Encoder2>(); // allocated in Create
             private int m_NumPrevBits;
             private int m_NumPosBits;
             private uint m_PosMask;
 
             public void Create(int numPosBits, int numPrevBits)
             {
-                if (m_Coders != null && m_NumPrevBits == numPrevBits && m_NumPosBits == numPosBits)
+                if (m_Coders.Length != 0 && m_NumPrevBits == numPrevBits && m_NumPosBits == numPosBits)
                 {
                     return;
                 }
@@ -341,7 +341,7 @@ namespace SevenZip.Compression.LZMA
             public bool IsShortRep() { return BackPrev == 0; }
         };
         private readonly Optimal[] _optimum = new Optimal[kNumOpts];
-        private LZ.IMatchFinder _matchFinder = null;
+        private LZ.IMatchFinder? _matchFinder = null;
         private readonly RangeCoder.Encoder _rangeEncoder = new();
 
         private readonly BitEncoder[] _isMatch = new BitEncoder[Base.kNumStates << Base.kNumPosStatesBitsMax];
@@ -392,7 +392,7 @@ namespace SevenZip.Compression.LZMA
 
         private Int64 nowPos64;
         private bool _finished;
-        private System.IO.Stream _inStream;
+        private System.IO.Stream? _inStream;
 
         private EMatchFinderType _matchFinderType = EMatchFinderType.BT4;
         private bool _writeEndMark = false;
@@ -487,7 +487,7 @@ namespace SevenZip.Compression.LZMA
         private void ReadMatchDistances(out UInt32 lenRes, out UInt32 numDistancePairs)
         {
             lenRes = 0;
-            numDistancePairs = _matchFinder.GetMatches(_matchDistances);
+            numDistancePairs = _matchFinder!.GetMatches(_matchDistances);
             if (numDistancePairs > 0)
             {
                 lenRes = _matchDistances[numDistancePairs - 2];
@@ -504,7 +504,7 @@ namespace SevenZip.Compression.LZMA
         {
             if (num > 0)
             {
-                _matchFinder.Skip(num);
+                _matchFinder!.Skip(num);
                 _additionalOffset += num;
             }
         }
@@ -617,7 +617,7 @@ namespace SevenZip.Compression.LZMA
                 _longestMatchWasFound = false;
             }
 
-            UInt32 numAvailableBytes = _matchFinder.GetNumAvailableBytes() + 1;
+            UInt32 numAvailableBytes = _matchFinder!.GetNumAvailableBytes() + 1;
             if (numAvailableBytes < 2)
             {
                 backRes = 0xFFFFFFFF;
@@ -1194,7 +1194,7 @@ namespace SevenZip.Compression.LZMA
 
             if (_inStream != null)
             {
-                _matchFinder.SetStream(_inStream);
+                _matchFinder!.SetStream(_inStream);
                 _matchFinder.Init();
                 _needReleaseMFStream = true;
                 _inStream = null;
@@ -1214,7 +1214,7 @@ namespace SevenZip.Compression.LZMA
             Int64 progressPosValuePrev = nowPos64;
             if (nowPos64 == 0)
             {
-                if (_matchFinder.GetNumAvailableBytes() == 0)
+                if (_matchFinder!.GetNumAvailableBytes() == 0)
                 {
                     Flush((UInt32)nowPos64);
                     return;
@@ -1230,7 +1230,7 @@ namespace SevenZip.Compression.LZMA
                 _additionalOffset--;
                 nowPos64++;
             }
-            if (_matchFinder.GetNumAvailableBytes() == 0)
+            if (_matchFinder!.GetNumAvailableBytes() == 0)
             {
                 Flush((UInt32)nowPos64);
                 return;

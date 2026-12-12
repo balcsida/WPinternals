@@ -30,6 +30,8 @@ using System.IO;
 using System.Resources;
 using System.Text;
 
+#nullable enable
+
 namespace WPinternals.Models.SimpleIO
 {
     public partial class SimpleIOModel : IDisposable

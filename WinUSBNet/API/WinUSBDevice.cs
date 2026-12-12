@@ -23,9 +23,9 @@ namespace MadWizard.WinUSBNet.API
     internal partial class WinUSBDevice : IDisposable
     {
         private bool _disposed = false;
-        private SafeFileHandle _deviceHandle;
+        private SafeFileHandle? _deviceHandle;
         private IntPtr _winUsbHandle = IntPtr.Zero;
-        private IntPtr[] _addInterfaces = null;
+        private IntPtr[]? _addInterfaces = null;
         public WinUSBDevice()
         {
         }
@@ -147,7 +147,7 @@ namespace MadWizard.WinUSBNet.API
             return langIDs;
         }
 
-        public string GetStringDescriptor(byte index, ushort languageID)
+        public string? GetStringDescriptor(byte index, ushort languageID)
         {
             byte[] buffer = new byte[256];
             int length = ReadStringDescriptor(index, languageID, buffer);
@@ -197,7 +197,7 @@ namespace MadWizard.WinUSBNet.API
                     throw APIException.Win32("Failed to open WinUSB device handle.");
                 }
 
-                InitializeDevice();
+                InitializeDevice(_deviceHandle);
             }
             catch (Exception)
             {
@@ -218,7 +218,8 @@ namespace MadWizard.WinUSBNet.API
                 return _winUsbHandle;
             }
 
-            return _addInterfaces[index - 1];
+            // Indices above 0 only exist when InterfaceCount > 1, which requires _addInterfaces to be set
+            return _addInterfaces![index - 1];
         }
 
         public int InterfaceCount
@@ -251,9 +252,9 @@ namespace MadWizard.WinUSBNet.API
             }
             pipes = [.. pipeList];
         }
-        private void InitializeDevice()
+        private void InitializeDevice(SafeFileHandle deviceHandle)
         {
-            bool success = WinUsb_Initialize(_deviceHandle, ref _winUsbHandle);
+            bool success = WinUsb_Initialize(deviceHandle, ref _winUsbHandle);
 
             if (!success)
             {
@@ -294,7 +295,7 @@ namespace MadWizard.WinUSBNet.API
             }
 
             // Bind handle (needed for overlapped I/O thread pool)
-            ThreadPool.BindHandle(_deviceHandle);
+            ThreadPool.BindHandle(deviceHandle);
             // TODO: bind interface handles as well? doesn't seem to be necessary
         }
 
@@ -417,13 +418,14 @@ namespace MadWizard.WinUSBNet.API
         {
             try
             {
-                Exception error = null;
+                Exception? error = null;
                 if (errorCode != 0)
                 {
                     error = APIException.Win32("Asynchronous operation on WinUSB device failed.", (int)errorCode);
                 }
                 Overlapped overlapped = Overlapped.Unpack(pOverlapped);
-                USBAsyncResult result = (USBAsyncResult)overlapped.AsyncResult;
+                // Every overlapped packed by this class carries its USBAsyncResult
+                USBAsyncResult result = (USBAsyncResult)overlapped.AsyncResult!;
                 Overlapped.Free(pOverlapped);
                 pOverlapped = null;
 

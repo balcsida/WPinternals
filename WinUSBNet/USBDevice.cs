@@ -29,7 +29,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// The input pipe. Use this pipe to read from the device.
         /// </summary>
-        public USBPipe InputPipe
+        public USBPipe? InputPipe
         {
             get;
             private set;
@@ -38,7 +38,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// The output pipe. Use this pipe to write to the device.
         /// </summary>
-        public USBPipe OutputPipe
+        public USBPipe? OutputPipe
         {
             get;
             private set;
@@ -56,7 +56,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// Device descriptor with information about the device
         /// </summary>
-        public USBDeviceDescriptor Descriptor
+        public USBDeviceDescriptor? Descriptor
         {
             get;
         }
@@ -141,8 +141,9 @@ namespace MadWizard.WinUSBNet
             }
         }
 
-        internal API.WinUSBDevice InternalDevice { get; } = null;
+        internal API.WinUSBDevice InternalDevice { get; }
 
+        [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Pipes), nameof(Interfaces))]
         private void InitializeInterfaces()
         {
             int numInterfaces = InternalDevice.InterfaceCount;
@@ -784,7 +785,7 @@ namespace MadWizard.WinUSBNet
         /// <param name="guid">The GUID that the device should match.</param>
         /// <returns>An UsbDevice object representing the device if found. If
         /// no device with the given GUID could be found null is returned.</returns>
-        public static USBDevice GetSingleDevice(Guid guid)
+        public static USBDevice? GetSingleDevice(Guid guid)
         {
             API.DeviceDetails[] detailList = API.DeviceManagement.FindDevicesFromGuid(guid);
             if (detailList.Length == 0)
@@ -802,7 +803,7 @@ namespace MadWizard.WinUSBNet
         /// <param name="guidString">The GUID string that the device should match.</param>
         /// <returns>An UsbDevice object representing the device if found. If
         /// no device with the given GUID could be found null is returned.</returns>
-        public static USBDevice GetSingleDevice(string guidString)
+        public static USBDevice? GetSingleDevice(string guidString)
         {
             return GetSingleDevice(new Guid(guidString));
         }
@@ -825,7 +826,7 @@ namespace MadWizard.WinUSBNet
                         langID = langIDs[0];
                     }
 
-                    string manufacturer = null, product = null, serialNumber = null;
+                    string? manufacturer = null, product = null, serialNumber = null;
                     byte idx = 0;
 
                     try

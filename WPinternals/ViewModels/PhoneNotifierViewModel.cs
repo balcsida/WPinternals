@@ -53,7 +53,7 @@ namespace WPinternals
         private USBNotifier SimpleIONotifier;
         private USBNotifier UFPNotifier;
 
-        public string? CurrentDevicePath = null;
+        public string CurrentDevicePath = null;
         public PhoneInterfaces? CurrentInterface = null;
         private PhoneInterfaces? LastInterface = null;
         public IDisposable CurrentModel = null;

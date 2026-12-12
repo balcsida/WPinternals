@@ -73,7 +73,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// Event triggered when a new USB device that matches the USBNotifier's GUID is connected
         /// </summary>
-        private event EventHandler<USBEvent> _Arrival;
+        private event EventHandler<USBEvent>? _Arrival;
         public event EventHandler<USBEvent> Arrival
         {
             // Heathcliff74 - Also notify currently connected USB devices
@@ -95,7 +95,7 @@ namespace MadWizard.WinUSBNet
         /// <summary>
         /// Event triggered when a new USB device that matches the USBNotifier's GUID  is disconnected
         /// </summary>
-        public event EventHandler<USBEvent> Removal;
+        public event EventHandler<USBEvent>? Removal;
 
         /// <summary>
         /// The interface GUID of devices this USBNotifier will watch
@@ -181,7 +181,7 @@ namespace MadWizard.WinUSBNet
 
             if ((int)wParam == API.DeviceManagement.DBT_DEVICEARRIVAL)
             {
-                string devName = API.DeviceManagement.GetNotifyMessageDeviceName(lParam, _guid);
+                string? devName = API.DeviceManagement.GetNotifyMessageDeviceName(lParam, _guid);
                 if (devName != null)
                 {
                     OnArrival(devName);
@@ -190,7 +190,7 @@ namespace MadWizard.WinUSBNet
 
             if ((int)wParam == API.DeviceManagement.DBT_DEVICEREMOVECOMPLETE)
             {
-                string devName = API.DeviceManagement.GetNotifyMessageDeviceName(lParam, _guid);
+                string? devName = API.DeviceManagement.GetNotifyMessageDeviceName(lParam, _guid);
                 if (devName != null)
                 {
                     OnRemoval(devName);
