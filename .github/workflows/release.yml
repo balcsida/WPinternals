@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (created on the selected branch if it does not exist)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        architecture: [x86, x64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $out = "${{ github.workspace }}/artifacts/win-${{ matrix.architecture }}"
+          msbuild /m /t:restore,wpinternals:publish `
+            /p:Configuration=Release `
+            /p:Platform=${{ matrix.architecture }} `
+            /p:RuntimeIdentifier=win-${{ matrix.architecture }} `
+            /p:SelfContained=true `
+            /p:PublishSingleFile=true `
+            /p:IncludeNativeLibrariesForSelfExtract=true `
+            /p:PublishTrimmed=false `
+            /p:PublishDir=$out/ `
+            WPinternals.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "${{ github.workspace }}/artifacts/win-${{ matrix.architecture }}"
+          Get-ChildItem $out -Filter *.pdb | Remove-Item
+          Compress-Archive -Path "$out/*" -DestinationPath "WPinternals-$env:TAG-win-${{ matrix.architecture }}.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-${{ matrix.architecture }}
+          path: WPinternals-*.zip
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$TAG" in *preview*|*alpha*|*beta*|*rc*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "WPinternals $TAG" \
+            --generate-notes \
+            $prerelease
