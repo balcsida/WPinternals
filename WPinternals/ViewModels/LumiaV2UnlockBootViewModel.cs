@@ -1031,7 +1031,11 @@ namespace WPinternals
             bool Scanning = false;
             bool ResetScanning = false;
 
-            Profile = App.Config.GetProfile(FlashInfo.PlatformID, FlashInfo.Firmware, FFU.GetFirmwareVersion());
+            long TotalChunks = payloads.Sum(p => (long)p.ChunkCount);
+
+            SharedFlashProfiles.AskOnce();
+            Profile = App.Config.GetProfile(FlashInfo.PlatformID, FlashInfo.Firmware, FFU.GetFirmwareVersion())
+                ?? await SharedFlashProfiles.Find(PhoneInfo.Type, FlashInfo.PlatformID, FlashInfo.Firmware, FFU.GetFirmwareVersion());
             if (Profile == null)
             {
                 LogFile.Log("No flashing profile found", LogType.FileAndConsole);
@@ -1040,7 +1044,11 @@ namespace WPinternals
             {
                 if (ShowProgress)
                 {
-                    LogFile.Log(Profile.IsBuiltIn ? "Flashing profile loaded (it comes with the app, it was not found on this PC)" : "Flashing profile loaded", LogType.FileAndConsole);
+                    LogFile.Log(
+                        Profile.IsShared ? "Flashing profile loaded (shared by " + Profile.SharedInstalls + (Profile.SharedInstalls == 1 ? " other PC" : " other PCs") + (Profile.IsConfirmed ? ")" : ", not confirmed yet)") :
+                        Profile.IsBuiltIn ? "Flashing profile loaded (it comes with the app, it was not found on this PC)" :
+                        "Flashing profile loaded",
+                        LogType.FileAndConsole);
                 }
 
                 CurrentGapFill = Profile.FillSize;
@@ -1524,6 +1532,7 @@ namespace WPinternals
                                 LogFile.Log("Custom flash succeeded!", LogType.FileAndConsole);
                             }
 
+                            SharedFlashProfiles.Report(PhoneInfo.Type, FlashInfo.PlatformID, FlashInfo.Firmware, FFU.GetFirmwareVersion(), CurrentGapFill, ExploitHeaderAllocationSize, AssumeImageHeaderFallsInGap, AllocateAsyncBuffersOnPhone, SharedFlashProfiles.OriginOf(Profile), true, DestinationChunkIndex, TotalChunks);
                             Success = true;
                         }
                         else
@@ -1586,6 +1595,12 @@ namespace WPinternals
 
                 if (!Success)
                 {
+                    // A loaded profile that did not work, or settings the phone took that then stopped halfway
+                    if ((Profile != null) || FlashInProgress)
+                    {
+                        SharedFlashProfiles.Report(PhoneInfo.Type, FlashInfo.PlatformID, FlashInfo.Firmware, FFU.GetFirmwareVersion(), CurrentGapFill, ExploitHeaderAllocationSize, AssumeImageHeaderFallsInGap, AllocateAsyncBuffersOnPhone, SharedFlashProfiles.OriginOf(Profile), false, DestinationChunkIndex, TotalChunks);
+                    }
+
                     if ((Profile != null) && !Abort)
                     {
                         LogFile.Log("Flashing profile was loaded, but it is not working", LogType.FileAndConsole);

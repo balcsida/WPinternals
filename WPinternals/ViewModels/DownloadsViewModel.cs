@@ -677,6 +677,25 @@ namespace WPinternals
             }
         }
 
+        public string ShareFlashResultsDetails => SharedFlashProfiles.ShareQuestion;
+
+        // Not asked yet counts as off here. The question comes before the first custom flash.
+        public bool ShareFlashResults
+        {
+            get
+            {
+                return SharedFlashProfiles.ShareResults == true;
+            }
+            set
+            {
+                if (ShareFlashResults != value)
+                {
+                    SharedFlashProfiles.ShareResults = value;
+                    OnPropertyChanged(nameof(ShareFlashResults));
+                }
+            }
+        }
+
         private string _DownloadFolder = null;
         public string DownloadFolder
         {

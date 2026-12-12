@@ -286,6 +286,9 @@ DEALINGS IN THE SOFTWARE.
                         </helpers:Paragraph>
                     </FlowDocument>
                 </helpers:FlowDocumentScrollViewerNoMouseWheel>
+                <CheckBox Margin="36,0,36,14" IsChecked="{Binding Path=ShareFlashResults, Mode=TwoWay}" ToolTip="{Binding Path=ShareFlashResultsDetails, Mode=OneTime}">
+                    <TextBlock TextWrapping="Wrap" Text="Share how custom flashes go on my phone, so others with the same phone firmware can skip the search for a flashing profile. No serial number, IMEI or product code is sent. Hover for the details." />
+                </CheckBox>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,36,20">
                     <Button Height="30" Width="Auto" Content="Export flashing profiles..." Padding="20,5,20,5" Margin="0,0,10,0" Command="{Binding Path=ExportFlashProfilesCommand}"/>
                     <Button Height="30" Width="Auto" Content="Import flashing profiles..." Padding="20,5,20,5" Command="{Binding Path=ImportFlashProfilesCommand}"/>

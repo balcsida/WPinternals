@@ -44,6 +44,16 @@ namespace WPinternals.Config
         [XmlIgnore]
         internal bool IsBuiltIn;
 
+        // Came from the shared profiles service, see SharedFlashProfiles
+        [XmlIgnore]
+        internal bool IsShared;
+
+        [XmlIgnore]
+        internal bool IsConfirmed;
+
+        [XmlIgnore]
+        internal int SharedInstalls;
+
         [XmlElement(ElementName = "Profile")]
         public string ProfileAsString
         {
